@@ -1,0 +1,2 @@
+# Exact Python versions must be recorded after the owner's clean-room verification.
+# Current environment has no NumPy, so these pins are not inferred or fabricated.
