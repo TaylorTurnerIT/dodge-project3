@@ -3,3 +3,5 @@ __pycache__/
 *.py[cod]
 hnn/data/pixels.ndjson
 hnn/data/pixels.ndjson.*
+/generated/
+/.venv/

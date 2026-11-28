@@ -4,7 +4,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="${SLURM_SUBMIT_DIR:?submit from the repository root}"
 SEED="${1:?usage: sbatch scripts/data.sbatch SEED}"
 cd "$ROOT"
-cargo run --release -p dodge-danger --example pixel_dump -- models/physics_events.json hnn/data/pixels.ndjson --frames 200000 --seed "$SEED"
+cargo run --release -p dodge-danger --example pixel_dump -- models/physics_events.json generated/pixels --frames 200000 --seed "$SEED"

@@ -20,7 +20,7 @@ The included Rust fidelity probes compare model-predicted danger against the det
 
 ## Work that influenced your approach
 
-The specialist uses the Hamiltonian Neural Network approach in the included `hnn/physics.py` and `hnn/train.py`, with the deterministic Dodge engine providing the task-specific data and evaluation.
+The specialist uses a Hamiltonian Neural Network approach with the deterministic Dodge engine providing task-specific data and evaluation. See Greydanus, Dzamba, and Yosinski, “Hamiltonian Neural Networks” (2019), https://arxiv.org/abs/1906.01563. The included implementation's direct provenance from that paper's code is unverified.
 
 ## The model you built
 
@@ -40,36 +40,47 @@ TBD until the generalist comparison exists.
 
 ## Install and reproduce
 
-Install Rust using the pinned `rust-toolchain.toml`, Python, and Git LFS. Exact Python package versions remain TBD until the verification environment is selected. Install them in a virtual environment after recording those versions in `requirements.txt`. Clone with LFS enabled so the two recorded datasets are populated.
+Install Rust using the pinned `rust-toolchain.toml`, Python 3.12, and Git LFS. Clone with LFS enabled so the two recorded datasets are populated. The dependency pins and commands below are unverified.
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+cargo test --workspace
+cargo clippy --workspace
+cargo fmt --all --check
+```
 
 Generate 200,000 pixel frames with seed 1907:
 
 ```sh
-cargo run --release -p dodge-danger --example pixel_dump -- models/physics_events.json hnn/data/pixels.ndjson --frames 200000 --seed 1907
+cargo run --release -p dodge-danger --example pixel_dump -- models/physics_events.json generated/pixels --frames 200000 --seed 1907
 ```
 
 Train with seed 1907, export the checkpoint, and build the planner:
 
 ```sh
-python hnn/train.py --train hnn/data/physics_train.ndjson --val hnn/data/physics_val.ndjson --out hnn/physics.pt --seed 1907
-python hnn/export_physics.py hnn/physics.pt
+python hnn/physics.py --train hnn/data/physics_train.ndjson --val hnn/data/physics_val.ndjson --out generated/physics.pt --seed 1907
+python hnn/export_physics.py generated/physics.pt generated/physics.json
 cargo build --release -p dodge-danger
 ```
 
 Evaluate the fixed DODGE-083 seed list (`1907, 2909, 3911, 4913, 5917, 6919, 7927, 8929, 9931, 10937, 11939, 12941`):
 
 ```sh
-cargo run --release -p dodge-danger --example fidelity -- models/physics_events.json 12 120 1907
+for seed in 1907 2909 3911 4913 5917 6919 7927 8929 9931 10937 11939 12941; do
+  cargo run --release -p dodge-danger --example fidelity -- models/physics_events.json 1 120 "$seed"
+done
 cargo run --release -p dodge-danger --example validate_field
-python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model hnn/physics.pt
+python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model generated/physics.pt
 ```
 
-The fidelity example currently accepts a seed count and first seed, not an arbitrary seed list. The exact evaluation invocation and full pinned-seed coverage remain unverified. Play with the HNN planner using `cargo run --release -p dodge-danger -- --physics-model models/physics_events.json --policy hnn --seed 1907`.
+The fidelity loop evaluates the committed event model. The exported physics model does not include its additional event components, so these commands do not establish that training reproduces that model. The generated pixels are a separate dataset and are not inputs to this physics training. Play headlessly with `cargo run --release -p dodge-danger -- --physics-model models/physics_events.json --policy hnn --seed 1907`.
 
 ## Background
 
-The PPO teacher checkpoint remains in the source project's `learning/artifacts/models/` and is deliberately excluded. The marimo studio remains outside this repository because it is a visualizer. Noise and smoother study notes are withheld and were not copied. Provenance for PPO code remains in `SOURCE-COMMIT-MAP.md`. Cartridge attribution and its CC BY-NC-SA 4.0 license note remain with `assets/dodge.p8`.
+The PPO teacher checkpoint remains in the source project's `learning/artifacts/models/` and is deliberately excluded. The marimo studio remains outside this repository because it is a visualizer. Noise and smoother study notes are withheld and were not copied. Provenance for PPO code remains in `SOURCE-COMMIT-MAP.md`. The Dodge cartridge is by Artridge and is licensed under CC BY-NC-SA 4.0.
 
 ## HPC jobs
 
-Submit the scripts in `scripts/` from the repository root. Each script accepts `SEED` as its first positional argument and uses repository-relative paths.
+Submit the scripts in `scripts/` from the repository root, passing the account at submission time: `sbatch -A <account> scripts/train.sbatch <seed>`. Each script accepts a seed as its first positional argument. The evaluation script runs fidelity for that single seed; submit it for each required seed. Cluster execution is unverified.

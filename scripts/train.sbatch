@@ -4,7 +4,8 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="${SLURM_SUBMIT_DIR:?submit from the repository root}"
 SEED="${1:?usage: sbatch scripts/train.sbatch SEED}"
 cd "$ROOT"
-python hnn/train.py --train hnn/data/physics_train.ndjson --val hnn/data/physics_val.ndjson --out hnn/physics.pt --seed "$SEED"
+mkdir -p generated
+python hnn/physics.py --train hnn/data/physics_train.ndjson --val hnn/data/physics_val.ndjson --out generated/physics.pt --seed "$SEED"
