@@ -40,7 +40,7 @@ TBD until the generalist comparison exists.
 
 ## Install and reproduce
 
-Install Rust using the pinned `rust-toolchain.toml`, Python, and Git LFS. Exact Python package versions remain TBD until the verification environment is selected. Install Python dependencies with `python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt`. Clone with LFS enabled so the two recorded datasets are populated.
+Install Rust using the pinned `rust-toolchain.toml`, Python, and Git LFS. Exact Python package versions remain TBD until the verification environment is selected. Install them in a virtual environment after recording those versions in `requirements.txt`. Clone with LFS enabled so the two recorded datasets are populated.
 
 Generate 200,000 pixel frames with seed 1907:
 
@@ -64,7 +64,7 @@ cargo run --release -p dodge-danger --example validate_field
 python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model hnn/physics.pt
 ```
 
-The fidelity example currently accepts a seed count and first seed, not an arbitrary seed list. The exact evaluation invocation and full pinned-seed coverage remain unverified. Play with the world model using `cargo run --release -p dodge-danger -- --help` and select the learned planner options shown by that command.
+The fidelity example currently accepts a seed count and first seed, not an arbitrary seed list. The exact evaluation invocation and full pinned-seed coverage remain unverified. Play with the HNN planner using `cargo run --release -p dodge-danger -- --physics-model models/physics_events.json --policy hnn --seed 1907`.
 
 ## Background
 

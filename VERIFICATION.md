@@ -14,6 +14,6 @@ The repository was initialized locally from `dodge-native` git archive commit `c
 
 ## State and limits
 
-The clean-clone reproduction, Rust build and tests, Python training, weight export, fidelity evaluation, arrival evaluation, and gameplay were not run. No results are asserted. Git LFS was not available in the current shell; initialize it with `nix shell nixpkgs#git-lfs -c git lfs install --local`, then track and add the two NDJSON files with `nix shell nixpkgs#git-lfs -c git lfs ...`. This LFS setup remains required before the data can be committed correctly.
+The clean-clone reproduction, Rust build and tests, Python training, weight export, fidelity evaluation, arrival evaluation, and gameplay were not run. No results are asserted. Git LFS was initialized and both NDJSON files were committed as LFS pointers. The required per-command invocation is `nix shell nixpkgs#git-lfs -c git lfs ...`.
 
 Do not publish this repository until the owner completes LFS setup and verification. Foundation model choice and comparison remain TBD. HPC execution remains with Taylor.
