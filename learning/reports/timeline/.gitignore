@@ -1,0 +1,8 @@
+# Built by build.py and cargo; rebuild instead of committing
+/artifact.html
+/index.html
+/spine.artifact.html
+/spine.html
+/web/target/
+# Reference recordings written by web/tools/*_ref.py and export_cnn.py
+/web/parity/
