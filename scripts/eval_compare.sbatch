@@ -38,8 +38,8 @@ python -m generalist.eval_gameplay \
   --out docs/evidence/specialist_test_gameplay.json
 
 python -m generalist.eval_gameplay \
-  --policy lookahead --splits splits.json --split test --confirm-final-test \
-  --seed "$SEED" --threads 4 --out docs/evidence/lookahead_test_gameplay.json
+  --policy exact --splits splits.json --split test --confirm-final-test \
+  --seed "$SEED" --threads 4 --out docs/evidence/exact_lookahead_test_gameplay.json
 
 python -m generalist.eval_gameplay \
   --policy random --splits splits.json --split test --confirm-final-test \
@@ -57,7 +57,7 @@ python -m generalist.eval_gameplay \
 
 python -m generalist.plot_comparison \
   --hnn-gameplay docs/evidence/specialist_test_gameplay.json \
-  --lookahead-gameplay docs/evidence/lookahead_test_gameplay.json \
+  --exact-gameplay docs/evidence/exact_lookahead_test_gameplay.json \
   --random-gameplay docs/evidence/random_test_gameplay.json \
   --qwen-zs-gameplay docs/evidence/generalist_zeroshot_gameplay.json \
   --qwen-lora-gameplay docs/evidence/generalist_lora_gameplay.json \

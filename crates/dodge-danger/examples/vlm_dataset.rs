@@ -3,7 +3,7 @@
 //! Usage:
 //!   vlm_dataset OUTPUT_DIR --seeds 30001,30002 --difficulties 1,2,3 \
 //!     [--frames-per-game 2000] [--sample-stride 4] [--frame-gap 2] \
-//!     [--teacher lookahead|hnn] [--physics-model PATH] [--patterns]
+//!     [--teacher exact|lookahead|hnn] [--physics-model PATH] [--patterns]
 
 use std::{
     collections::VecDeque,
@@ -164,7 +164,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         println!(
             "usage: vlm_dataset OUTPUT_DIR --seeds S1,S2,... [--difficulties 1,2,3] \
              [--frames-per-game 2000] [--sample-stride 4] [--frame-gap 2] \
-             [--teacher lookahead|hnn] [--physics-model PATH] [--patterns]"
+             [--teacher exact|lookahead|hnn] [--physics-model PATH] [--patterns]"
         );
         return Ok(None);
     }
@@ -178,7 +178,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut frames_per_game = 2_000_u32;
     let mut sample_stride = 4_u32;
     let mut frame_gap = 2_usize;
-    let mut teacher = PolicyKind::Lookahead;
+    let mut teacher = PolicyKind::Exact;
     let mut physics_model_path: Option<PathBuf> = None;
     let mut patterns = false;
 
@@ -218,9 +218,14 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             "--teacher" => {
                 let name = next_val(idx)?;
                 teacher = match name.as_str() {
+                    "exact" => PolicyKind::Exact,
                     "lookahead" => PolicyKind::Lookahead,
                     "hnn" => PolicyKind::Hnn,
-                    _ => return Err(format!("--teacher must be lookahead or hnn, got {name}")),
+                    _ => {
+                        return Err(format!(
+                            "--teacher must be exact, lookahead, or hnn, got {name}"
+                        ));
+                    }
                 };
                 idx += 2;
             }

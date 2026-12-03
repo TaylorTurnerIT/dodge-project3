@@ -23,15 +23,15 @@ target/release/examples/pixel_dump models/specialist_hnn_events.json generated/p
 
 target/release/examples/vlm_dataset generated/vlm_train \
   --seeds "$TRAIN_SEEDS" --difficulties 1,2,3 --frames-per-game 2000 \
-  --sample-stride 4 --frame-gap 2 --teacher lookahead \
+  --sample-stride 4 --frame-gap 2 --teacher exact \
   --physics-model models/specialist_hnn_events.json --patterns
 
 target/release/examples/vlm_dataset generated/vlm_val \
   --seeds "$VAL_SEEDS" --difficulties 1,2,3 --frames-per-game 2000 \
-  --sample-stride 4 --frame-gap 2 --teacher lookahead \
+  --sample-stride 4 --frame-gap 2 --teacher exact \
   --physics-model models/specialist_hnn_events.json --patterns
 
 target/release/examples/vlm_dataset generated/vlm_test \
   --seeds "$TEST_SEEDS" --difficulties 1,2,3 --frames-per-game 2000 \
-  --sample-stride 4 --frame-gap 2 --teacher lookahead \
+  --sample-stride 4 --frame-gap 2 --teacher exact \
   --physics-model models/specialist_hnn_events.json --patterns

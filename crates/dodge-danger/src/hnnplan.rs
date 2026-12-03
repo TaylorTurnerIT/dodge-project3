@@ -20,12 +20,12 @@ use crate::box_clearance;
 /// Enemies grow to this size. The model sees the current size, which can be smaller.
 const ADULT_SIZE: f64 = 3.0;
 /// Pull toward the middle of the arena, scored at the end of a rollout.
-const GOAL_WEIGHT: f64 = 0.3;
+pub(crate) const GOAL_WEIGHT: f64 = 0.3;
 
 /// QUICK CHECK ONLY (not part of the learned model): extra cost for being close to a
 /// kamikaze, whose death turns into an explosion. Read from `HNN_KAMIKAZE_MARGIN`
 /// (cost units, default 0 = off) and `HNN_KAMIKAZE_RADIUS` (pixels, default 20).
-fn kamikaze_margin() -> (f64, f64) {
+pub(crate) fn kamikaze_margin() -> (f64, f64) {
     static VALUE: OnceLock<(f64, f64)> = OnceLock::new();
     *VALUE.get_or_init(|| {
         let read = |name: &str, default: f64| {
@@ -427,14 +427,26 @@ fn rect_hits(px: f64, py: f64, size: f64, rect: &RectBody) -> bool {
         && py + 2.0 - size < rect.y + rect.h - 1.0
 }
 
-fn rect_gap(px: f64, py: f64, size: f64, rect: &RectBody) -> f64 {
-    let gap_x = (rect.x - (px + size - 1.0))
-        .max((px - size + 1.0) - (rect.x + rect.w))
+pub(crate) fn rect_box_clearance(
+    px: f64,
+    py: f64,
+    size: f64,
+    rx: f64,
+    ry: f64,
+    rw: f64,
+    rh: f64,
+) -> f64 {
+    let gap_x = (rx - (px + size - 1.0))
+        .max((px - size + 1.0) - (rx + rw))
         .max(0.0);
-    let gap_y = (rect.y - (py + size - 1.0))
-        .max((py - size + 1.0) - (rect.y + rect.h))
+    let gap_y = (ry - (py + size - 1.0))
+        .max((py - size + 1.0) - (ry + rh))
         .max(0.0);
     gap_x.hypot(gap_y)
+}
+
+fn rect_gap(px: f64, py: f64, size: f64, rect: &RectBody) -> f64 {
+    rect_box_clearance(px, py, size, rect.x, rect.y, rect.w, rect.h)
 }
 
 /// Probability above which two enemies are treated as colliding. Read from

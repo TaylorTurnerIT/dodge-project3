@@ -53,6 +53,8 @@ pub enum PolicyKind {
     Learned,
     /// Lookahead through a learned Hamiltonian enemy model (`hnnplan.rs`). Needs `--physics-model`.
     Hnn,
+    /// Lookahead through the exact native engine using the same cost function as `hnnplan`.
+    Exact,
 }
 
 impl PolicyKind {
@@ -83,6 +85,7 @@ impl PolicyKind {
             Self::Neutral => "neutral",
             Self::Learned => "learned",
             Self::Hnn => "hnn",
+            Self::Exact => "exact",
         }
     }
 
@@ -96,6 +99,7 @@ impl PolicyKind {
             "neutral" => Some(Self::Neutral),
             "learned" => Some(Self::Learned),
             "hnn" => Some(Self::Hnn),
+            "exact" => Some(Self::Exact),
             _ => None,
         }
     }
@@ -453,7 +457,12 @@ fn drive(
         if policy == PolicyKind::Hnn {
             observe::feed(&game);
         }
-        if field.is_none() || frame % config.goal_every == 0 {
+        let needs_field = on_frame.is_some()
+            || matches!(
+                policy,
+                PolicyKind::Lookahead | PolicyKind::Potential | PolicyKind::Flee
+            );
+        if needs_field && (field.is_none() || frame % config.goal_every == 0) {
             let mut next = if policy == PolicyKind::Landscape {
                 landscape_heat(&game, config)
             } else if policy == PolicyKind::Hnn
@@ -483,7 +492,15 @@ fn drive(
         if policy == PolicyKind::Hnn {
             hnnplan::set_history(rect_memory.clone());
         }
-        let decision = decide(&game, goal, config, policy, previous, &mut rng)?;
+        let decision = decide_inner(
+            &game,
+            goal,
+            config,
+            policy,
+            previous,
+            &mut rng,
+            on_frame.is_some(),
+        )?;
         if policy == PolicyKind::Hnn {
             rect_memory = hnnplan::rect_snapshot(&game);
         }
@@ -1089,8 +1106,21 @@ fn decide(
     previous: Action,
     rng: &mut PrivateRng,
 ) -> Result<Decision, String> {
+    decide_inner(game, goal, config, policy, previous, rng, true)
+}
+
+fn decide_inner(
+    game: &NativeGame,
+    goal: (f64, f64),
+    config: &DangerConfig,
+    policy: PolicyKind,
+    previous: Action,
+    rng: &mut PrivateRng,
+    need_diagnostics: bool,
+) -> Result<Decision, String> {
     match policy {
         PolicyKind::Lookahead => lookahead(game, goal, config, previous),
+        PolicyKind::Exact => exact_lookahead(game, config.horizon),
         PolicyKind::Landscape => {
             let choice = landscape::choose_for_game(game, &config.landscape);
             let rollout = rollout_action(game, choice.action, config.horizon)?;
@@ -1118,14 +1148,24 @@ fn decide(
             let model =
                 hnnplan::installed().ok_or("no physics model installed (use --physics-model)")?;
             let (action, costs) = hnnplan::choose(model, game, config.horizon);
-            let rollout = rollout_action(game, action, config.horizon)?;
-            Ok(Decision {
-                action,
-                ttc: rollout.ttc,
-                clearance: rollout.clearance,
-                path: rollout.path,
-                costs: Some(costs),
-            })
+            if need_diagnostics {
+                let rollout = rollout_action(game, action, config.horizon)?;
+                Ok(Decision {
+                    action,
+                    ttc: rollout.ttc,
+                    clearance: rollout.clearance,
+                    path: rollout.path,
+                    costs: Some(costs),
+                })
+            } else {
+                Ok(Decision {
+                    action,
+                    ttc: config.horizon + 1,
+                    clearance: f64::INFINITY,
+                    path: Vec::new(),
+                    costs: Some(costs),
+                })
+            }
         }
         PolicyKind::Potential => {
             let action = potential_action(game, goal, previous);
@@ -1221,6 +1261,125 @@ fn lookahead(
         cost += 8.0 * (-clearance / 3.0).exp();
         if action != previous {
             cost += 0.15;
+        }
+        if action == Action::Neutral {
+            cost += 0.25;
+        }
+        if let Some(slot) = costs.get_mut(index) {
+            *slot = cost;
+        }
+        if cost < best_cost {
+            best_cost = cost;
+            best_action = action;
+            best_ttc = ttc;
+            best_clearance = clearance;
+            best_path = path;
+        }
+    }
+
+    Ok(Decision {
+        action: best_action,
+        ttc: best_ttc,
+        clearance: best_clearance,
+        path: best_path,
+        costs: Some(costs),
+    })
+}
+
+/// Exact-physics lookahead matching `hnnplan::rollout` and `hnnplan::choose`.
+pub fn choose_exact(game: &NativeGame, horizon: u32) -> Result<(Action, [f64; 9]), String> {
+    let decision = exact_lookahead(game, horizon)?;
+    Ok((decision.action, decision.costs.unwrap_or([f64::INFINITY; 9])))
+}
+
+fn exact_lookahead(game: &NativeGame, horizon: u32) -> Result<Decision, String> {
+    let start = game.player();
+    let mut best_action = Action::Neutral;
+    let mut best_cost = f64::INFINITY;
+    let mut best_ttc = horizon + 1;
+    let mut best_clearance = f64::INFINITY;
+    let mut best_path = vec![(start.x.to_double(), start.y.to_double())];
+    let mut costs = [f64::INFINITY; 9];
+    let (kamikaze_margin, kamikaze_radius) = hnnplan::kamikaze_margin();
+
+    for (index, action) in Action::ALL.iter().copied().enumerate() {
+        let mut sim = game.clone();
+        let mut cost = 0.0;
+        let mut ttc = horizon + 1;
+        let mut clearance = f64::INFINITY;
+        let mut end_pos = (start.x.to_double(), start.y.to_double());
+        let mut path = vec![end_pos];
+
+        for frame in 1..=horizon {
+            let result = sim
+                .advance_frame_headless(action.mask())
+                .map_err(|error| format!("exact lookahead frame {frame}: {error}"))?;
+            if result.dead {
+                ttc = frame;
+                cost += 5_000.0 - 50.0 * f64::from(frame);
+                clearance = 0.0;
+                break;
+            }
+            let player = sim.player();
+            let px = player.x.to_double();
+            let py = player.y.to_double();
+            let psize = player.size.to_double();
+            end_pos = (px, py);
+            if frame == 1 || frame % 2 == 0 {
+                path.push(end_pos);
+            }
+
+            if kamikaze_margin > 0.0 {
+                for enemy in sim.enemies() {
+                    if enemy.personality == 1 {
+                        let es = enemy.size.to_double();
+                        let distance = (px - enemy.x.to_double() - es / 2.0)
+                            .hypot(py - enemy.y.to_double() - es / 2.0);
+                        if distance < kamikaze_radius {
+                            cost += kamikaze_margin * (kamikaze_radius - distance) / kamikaze_radius;
+                        }
+                    }
+                }
+            }
+
+            let mut gap = f64::INFINITY;
+            for enemy in sim.enemies().iter().filter(|enemy| enemy.personality < 2) {
+                gap = gap.min(box_clearance(
+                    px,
+                    py,
+                    psize,
+                    enemy.x.to_double(),
+                    enemy.y.to_double(),
+                    enemy.size.to_double(),
+                ));
+            }
+            if let Some(pattern) = sim.privileged_view().active_pattern {
+                let moving = pattern.pattern_type == 1;
+                for rect in pattern.rects {
+                    if moving || rect.sh.to_double() >= 2.0 - 1e-6 {
+                        gap = gap.min(hnnplan::rect_box_clearance(
+                            px,
+                            py,
+                            psize,
+                            rect.x.to_double(),
+                            rect.y.to_double(),
+                            rect.width.to_double(),
+                            rect.height.to_double(),
+                        ));
+                    }
+                }
+            }
+
+            clearance = clearance.min(gap);
+            if gap.is_finite() {
+                cost += 12.0 / (gap + 1.0).powi(2);
+            }
+            cost += 0.05 * wall_penalty(&player);
+        }
+
+        cost += hnnplan::GOAL_WEIGHT * (end_pos.0 - 64.0).hypot(end_pos.1 - 64.0);
+        if clearance.is_finite() {
+            cost += 8.0 * (-clearance / 3.0).exp();
         }
         if action == Action::Neutral {
             cost += 0.25;
@@ -1511,6 +1670,79 @@ mod tests {
                 .iter()
                 .all(|frame| frame.native_pixels.is_none())
         );
+    }
+
+    #[test]
+    fn exact_lookahead_matches_hnn_cost_on_empty_arena() {
+        let mut game = NativeGame::new(NativeConfig {
+            seed: 7,
+            patterns_enabled: false,
+            ..NativeConfig::new(7)
+        });
+        start_game(&mut game).expect("start sequence");
+        assert!(game.enemies().is_empty());
+        let model = hnnplan::PhysicsModel::from_json(
+            r#"{"layers":[{"weights":[[0.0,0.0,0.0,0.0,0.0,0.0,0.0]],"bias":[0.0]}],"gamma":0.01}"#,
+        )
+        .expect("minimal physics model");
+
+        let (exact_action, exact_costs) = choose_exact(&game, 12).expect("exact lookahead");
+        let (hnn_action, hnn_costs) = hnnplan::choose(&model, &game, 12);
+
+        assert_eq!(exact_action, hnn_action);
+        for (idx, (exact_cost, hnn_cost)) in exact_costs.iter().zip(hnn_costs.iter()).enumerate() {
+            let diff = (exact_cost - hnn_cost).abs();
+            assert!(
+                diff < 1e-2,
+                "action {idx}: exact cost {exact_cost} differs from hnn cost {hnn_cost} by {diff}"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_lookahead_is_stateless_and_survives_patterns() {
+        let mut game = NativeGame::new(NativeConfig::new(19));
+        start_game(&mut game).expect("start sequence");
+        let config = DangerConfig {
+            max_frames: 40,
+            patterns: true,
+            horizon: 12,
+            ..DangerConfig::default()
+        };
+        let mut rng_a = PrivateRng::new(19);
+        let mut rng_b = PrivateRng::new(19);
+        let left_prev = decide_inner(
+            &game,
+            (10.0, 10.0),
+            &config,
+            PolicyKind::Exact,
+            Action::Left,
+            &mut rng_a,
+            true,
+        )
+        .expect("left previous");
+        let right_prev = decide_inner(
+            &game,
+            (118.0, 118.0),
+            &config,
+            PolicyKind::Exact,
+            Action::Right,
+            &mut rng_b,
+            true,
+        )
+        .expect("right previous");
+        assert_eq!(left_prev.action, right_prev.action);
+        assert_eq!(left_prev.costs, right_prev.costs);
+
+        let episode = run_episode(&config, PolicyKind::Exact, true).expect("exact episode");
+        let trace = episode.trace.expect("trace");
+        assert_eq!(trace.result.captured_frames, 40);
+        assert!(trace.frames.iter().all(|frame| {
+            frame
+                .costs
+                .as_ref()
+                .is_some_and(|costs| costs.len() == 9 && costs.iter().all(|c| c.is_finite()))
+        }));
     }
 }
 

@@ -428,7 +428,7 @@ fn usage() -> String {
          Trace options:\n\
            --seed N             game seed (default 42)\n\
            --difficulty N       1, 2, or 3 (default 2)\n\
-           --policy NAME        lookahead | landscape | potential | flee | random | neutral\n\
+           --policy NAME        lookahead | exact | hnn | landscape | potential | flee | random | neutral\n\
            --frames N           maximum gameplay frames (default {DEFAULT_MAX_FRAMES})\n\
            --horizon N          lookahead frames (default {DEFAULT_HORIZON})\n\
            --grid N             heat-map cells per side (default {DEFAULT_GRID})\n\

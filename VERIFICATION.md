@@ -40,9 +40,9 @@ Clean-room verification ran in `../dodge-project3-verify` cloned via `nix shell 
 
 | Check | Scope / Command | Status | Observed result |
 |---|---|---|---|
-| Rust workspace tests | `cargo test --workspace -j 2` | Passed | `226/226` tests passed (`dodge-core` 140, `dodge-danger` 17, `dodge-native-runner` 5, `dodge-rl-env` 53, `dodge-viewer` 11), also verified in clean clone |
+| Rust workspace tests | `cargo test --workspace -j 2` | Passed | `228/228` tests passed (`dodge-core` 140, `dodge-danger` 19, `dodge-native-runner` 5, `dodge-rl-env` 53, `dodge-viewer` 11) |
 | Rust release build | `cargo build --release -p dodge-danger --bin dodge-danger --examples -j 2` | Passed | Zero errors/warnings under `.cargo/config.toml` `-Dwarnings` |
-| Rust fmt & clippy (Option A) | `cargo fmt` on `dodge-core`, `dodge-rl-env`, `dodge-native-runner`, `dodge-viewer`; `rustfmt --edition 2024 --check` on `vlm_dataset.rs` and `vlm_bridge.rs`; `cargo clippy` on `dodge-rl-env`, `dodge-native-runner`, `vlm_dataset`, `vlm_bridge` | Passed | Zero warnings in new files and clean crates; unmodified upstream `c3996205` files in `dodge-core`, `dodge-danger`, and `dodge-viewer` retain pre-existing `clippy`/`fmt` findings (documented below) |
+| Rust fmt & clippy (Option A) | `cargo fmt` on `dodge-core`, `dodge-rl-env`, `dodge-native-runner`, `dodge-viewer`; `rustfmt --edition 2024 --check` on `vlm_dataset.rs` and `vlm_bridge.rs`; `cargo clippy` on `dodge-rl-env`, `dodge-native-runner`, and new examples | Passed | Zero warnings in new code and clean crates. `crates/dodge-danger/src/{hnnplan,lib,main}.rs` received surgical edits for `PolicyKind::Exact` while leaving unmodified upstream `c3996205` files untouched |
 | Python unit & bridge tests | `.venv/bin/pytest tests/ -v` | Passed | `9/9` passed (`test_hnn_physics.py`, `test_generalist_d4.py`, `test_generalist_model.py` incl. live `vlm_bridge` subprocess round-trip), also verified in clean clone |
 | Pixel generation (smoke) | `pixel_dump models/specialist_hnn_events.json ... --frames 4000 --seed 1907` + `hnn/pixels_peek.py` | Passed (smoke) | Wrote `4,000` frames cleanly in clean clone; full `200,000`-frame shard generation was skipped locally to avoid writing ~3.3 GB before push |
 | Specialist HNN training (full) | `hnn/physics.py --seed 1907 --epochs 40 --augment d4 --weight-decay 1e-4 --warmup-epochs 3 --patience 10` | Passed | `val_p_rmse = 0.00151` (coasting `0.00999`), `1 - Gamma = 0.98983` (engine `0.98999`), 30-frame rollout `0.326 px` (coasting `5.667 px`), reproduced identically in clean clone |
@@ -52,9 +52,9 @@ Clean-room verification ran in `../dodge-project3-verify` cloned via `nix shell 
 | Exact field validator | `target/release/examples/validate_field` | Passed | `840/840` exact across D1–D3 (`0.00` MAE, `0` worst), also verified in clean clone |
 | First-hit fidelity probes | `fidelity` on DODGE-083 (`12` seeds) & `shared_val_seeds` (`16` seeds) | Passed | DODGE-083 (`5,220` cases): H24 P `1.000`/R `1.000`, H36 P `1.000`/R `0.997`, MAE `0.008` (matches `models/physics_events.json`); Val (`6,960` cases): H24 P `0.991`/R `1.000`, H36 P `1.000`/R `0.992`; clean clone seed `1907`: `30/30` exact |
 | Headless gameplay smoke | `dodge-danger --physics-model models/specialist_hnn_events.json --policy hnn --patterns --seed 1907 --frames 600` | Passed | `survival=600 dead=false frames=600`, also verified in clean clone |
-| VLM dataset export (smoke + val/test) | `vlm_dataset` on `shared_val_seeds` and `shared_test_seeds` (`600` frames/game, stride `4`, gap `2`) | Passed | `7,200` val samples and `7,200` test samples (`200`-frame clean-clone smoke wrote `50` samples) |
-| Held-out gameplay comparison (specialist & baselines) | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `6,000`) | Passed | `hnn`: `48/48` capped (`6000.0`, `0.164 ms/frame`); `lookahead`: `48/48` capped (`6000.0`, `0.109 ms/frame`); `random`: `mean 252.8`, `0/48` capped (`min 126`) |
-| Offline HNN vs. Lookahead agreement | `generalist.eval_offline --mode hnn_recorded --split test --confirm-final-test` | Passed | `top1_acc=0.2767`, `macro_f1=0.1399` (`7,200` samples; diverges on safe-zone pacing vs. center-seeking) |
+| VLM dataset export (smoke + val/test) | `vlm_dataset --teacher exact` on `shared_val_seeds` and `shared_test_seeds` (`600` frames/game, stride `4`, gap `2`) | Passed | `7,200` val samples and `7,200` test samples using matched `Exact Lookahead` teacher |
+| Held-out gameplay comparison (specialist & baselines) | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `6,000`, planner-only `--survival` mode) | Passed | `exact`: `48/48` capped (`6000.0`, `0.053 ms/frame`); `hnn`: `48/48` capped (`6000.0`, `0.063 ms/frame`); `random`: `mean 252.8`, `0/48` capped (`min 126`, `0.0003 ms/frame`). On `shared_val_seeds`, `exact` also hit `48/48` capped (`6000.0`, `0.052 ms/frame`) |
+| Offline HNN vs. Exact Lookahead agreement | `generalist.eval_offline --mode hnn_recorded` against `--teacher exact` on `val` (`7,200`) and `test` (`7,200`) | Passed | Test: `top1_acc=0.9704` (`6,987/7,200`), `macro_f1=0.8655`; Val: `top1_acc=0.9703`, `macro_f1=0.8425` |
 
 ### Upstream `clippy` and `rustfmt` deviation (Option A)
 
@@ -63,7 +63,7 @@ Running `cargo clippy --workspace --all-targets` and `cargo fmt --all --check` w
 - `crates/dodge-danger`: 18 lib / 19 `--all-targets` clippy errors (such as `manual_range_contains`), plus formatting diffs in 7 unmodified files (`examples/bounce_probe.rs`, `examples/explain_death.rs`, `examples/fidelity_hard.rs`, `examples/pixel_dump.rs`, `src/deaths.rs`, `src/hnnplan.rs`, `src/observe.rs`).
 - `crates/dodge-viewer`: 1 `clippy::collapsible_if` error in `src/main.rs`.
 
-Those upstream files were kept untouched to preserve proven engine behavior; all new Rust code (`vlm_dataset.rs`, `vlm_bridge.rs`) and `dodge-rl-env` / `dodge-native-runner` pass `rustfmt` and `clippy` cleanly.
+Those upstream files stay mostly untouched to preserve proven engine behavior, with surgical edits in `crates/dodge-danger/src/{hnnplan,lib,main}.rs` to add `PolicyKind::Exact` and skip discarded `--survival` diagnostics. All new Rust code (`vlm_dataset.rs`, `vlm_bridge.rs`, `exact_lookahead`) and `dodge-rl-env` / `dodge-native-runner` pass `rustfmt` and `clippy` cleanly with zero new warnings.
 
 ## Publish and hygiene scan
 

@@ -21,8 +21,8 @@ All experiments use disjoint seed sets defined in [`splits.json`](splits.json) a
 
 ## Metric
 
-- **Primary comparison metric (live gameplay survival):** Survival frames (`alive_frames`, capped at `6,000` frames = `100` seconds at `60` FPS) on the `48` held-out games in `shared_test_seeds` (`16` seeds x difficulties `1, 2, 3`, `patterns=true`, `powerups=false`, decision every frame). We report mean, Q1, median, minimum, deaths, capped count, and per-decision latency. Survival directly measures task competence regardless of input modality (structured state vs. 3 raw frames).
-- **Offline action metric:** Top-1 accuracy and macro-F1 over the 9 discrete actions against the exact `Lookahead` oracle on identical `shared_test_seeds` 3-frame stacks. Note that `Lookahead` paces away from its previous position (`GOAL_MIN_DISTANCE = 16.0` penalty in [`crates/dodge-danger/src/lib.rs`](crates/dodge-danger/src/lib.rs)), whereas `hnnplan` seeks the arena center (`(64, 64)`) when safe, so safe-zone action disagreement does not imply unsafe play.
+- **Primary comparison metric (live gameplay survival):** Survival frames (`alive_frames`, capped at `6,000` frames or `100` seconds at `60` FPS) on the `48` held-out games in `shared_test_seeds` (`16` seeds x difficulties `1, 2, 3`, `patterns=true`, `powerups=false`, decision every frame). We report mean, Q1, median, minimum, deaths, capped count, and per-decision latency (with discarded heatmap and extra rollout diagnostics skipped in headless `--survival` mode). Survival directly measures task competence regardless of input modality (structured state vs. 3 raw frames).
+- **Offline action metric:** Top-1 accuracy and macro-F1 over the 9 discrete actions against the matched `Exact Lookahead` oracle (`PolicyKind::Exact` in [`crates/dodge-danger/src/lib.rs`](crates/dodge-danger/src/lib.rs)) on identical `shared_test_seeds` 3-frame stacks. `Exact Lookahead` rolls out exact `NativeGame` physics under the same horizon (`36`), cost function, center pull (`0.3`), neutral tie-break (`0.25`), stateless selection (no action-switching hysteresis), and enemy + lethal-rectangle clearance as [`crates/dodge-danger/src/hnnplan.rs`](crates/dodge-danger/src/hnnplan.rs). Offline agreement therefore directly isolates how faithfully the learned HNN world model reproduces exact-physics planning decisions, and the generalist VLM trains on labels from this same matched oracle (`--teacher exact`).
 - **Specialist physics metrics:** Validation velocity RMSE (`p_rmse`), 30-frame open-loop trajectory error (`px`), arrival-field correlation and MAE (`hnn/arrival_hnn.py`), and multi-horizon first-hit precision/recall (`fidelity`).
 
 ## Work that influenced your approach
@@ -76,12 +76,12 @@ All experiments use disjoint seed sets defined in [`splits.json`](splits.json) a
 
 ## Results
 
-Held-out test comparison on `shared_test_seeds` (`32001..32016` x difficulties `1, 2, 3` = `48` games, cap `6,000` frames; `7,200` offline test samples):
+Held-out test comparison on `shared_test_seeds` (`32001..32016` x difficulties `1, 2, 3` = `48` games, cap `6,000` frames, and `7,200` offline test samples):
 
 | Model | Input | Trainable Params | Offline Top-1 Acc | Offline Macro-F1 | Test Mean Frames | Test Q1 | Test Median | Test Min | Capped (`48`) | Decision Latency |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Lookahead (Oracle) | Privileged state | — | 1.0000 (ref) | 1.0000 (ref) | 6000.0 | 6000 | 6000.0 | 6000 | 48 / 48 | 0.109 ms/frame |
-| **Specialist HNN** | Observed state | **4,738** (+ event MLP) | **0.2767** | **0.1399** | **6000.0** | **6000** | **6000.0** | **6000** | **48 / 48** | **0.164 ms/frame** |
+| Exact Lookahead (HNN Cost) | Privileged state (real physics) | — | 1.0000 (ref) | 1.0000 (ref) | 6000.0 | 6000 | 6000.0 | 6000 | 48 / 48 | 0.053 ms/frame |
+| **Specialist HNN** | Privileged state (learned physics) | **4,738** (+ event MLP) | **0.9704** | **0.8655** | **6000.0** | **6000** | **6000.0** | **6000** | **48 / 48** | **0.063 ms/frame** |
 | Random Baseline | None | 0 | 0.1111 (exp) | 0.1111 (exp) | 252.8 | 195 | 249.0 | 126 | 0 / 48 | 0.0003 ms/frame |
 | Qwen/Qwen3.5-0.8B (Zero-shot) | 3 RGB frames | 0 | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD | TBD | TBD | TBD | TBD |
 | Qwen/Qwen3.5-0.8B (LoRA) | 3 RGB frames | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD | TBD | TBD | TBD | TBD |
@@ -90,7 +90,7 @@ Held-out test comparison on `shared_test_seeds` (`32001..32016` x difficulties `
 
 ## Interpretation
 
-**TBD until the HPC `Qwen/Qwen3.5-0.8B` comparison exists.** On the specialist side alone, the reproduced evidence shows two concrete facts: (1) encoding Dodge's physics symmetries (`D4` equivariance) and Hamiltonian potential + dissipation structure lets a `4,738`-parameter model recover engine forces to `0.326 px` over 30 frames and survive `48/48` held-out test games to the `6,000`-frame cap across all three difficulties; and (2) offline action agreement against `Lookahead` (`27.67%`) reflects differing safe-zone tie-breaking (`hnnplan` holds near center `(64, 64)`, whereas `Lookahead` paces away from its last spot by `>= 16 px`), which underscores why live gameplay survival is essential for comparing the generalist.
+**TBD until the HPC `Qwen/Qwen3.5-0.8B` comparison exists.** On the specialist side, encoding Dodge's `D4` symmetries and Hamiltonian potential + dissipation structure lets a `4,738`-parameter physics model recover engine forces to `0.326 px` over 30 frames. Under the matched cost function, `Specialist HNN` achieves `97.04%` offline top-1 action agreement and `0.8655` macro-F1 across all 9 actions against `Exact Lookahead`, and both planners survive `48/48` held-out test games to the `6,000`-frame cap at `0.063 ms/frame` vs. `0.053 ms/frame`. Because `neutral` dominates safe center-holding frames (`6,242/7,200` test samples), `--class-weight sqrt_inv`, macro-F1, and live gameplay survival remain essential for evaluating the vision-language generalist once HPC runs finish.
 
 ## Install and reproduce
 
@@ -115,7 +115,7 @@ cargo clippy -p dodge-rl-env -p dodge-native-runner --no-deps -j 2
 .venv/bin/pytest tests/ -v
 ```
 
-Note: Upstream `dodge-native` (`c3996205`) files inside `crates/dodge-core`, `crates/dodge-danger`, and `crates/dodge-viewer` contain pre-existing `clippy` (`indexing_slicing`, `manual_range_contains`, `collapsible_if`) and `rustfmt` findings that are left untouched to preserve proven engine code; all tests and release builds pass with `-Dwarnings`, and all new Rust examples pass `rustfmt --edition 2024 --check` and `clippy` with zero warnings.
+Note: Upstream `dodge-native` (`c3996205`) files inside `crates/dodge-core`, `crates/dodge-danger`, and `crates/dodge-viewer` contain pre-existing `clippy` (`indexing_slicing`, `manual_range_contains`, `collapsible_if`) and `rustfmt` findings. Inside `crates/dodge-danger`, `src/hnnplan.rs`, `src/lib.rs`, and `src/main.rs` received surgical edits to add `PolicyKind::Exact` and remove discarded `--survival` heatmap/rollout work while preserving unmodified upstream code elsewhere. All tests and release builds pass with `-Dwarnings`, and all new Rust examples pass `rustfmt --edition 2024 --check` and `clippy` with zero warnings.
 
 ```sh
 # 3. Generate pixel shards (200,000 frames, seed 1907)

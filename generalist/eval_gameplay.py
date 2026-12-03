@@ -274,7 +274,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--policy",
-        choices=("hnn", "lookahead", "random", "qwen_zeroshot", "qwen_lora"),
+        choices=("hnn", "exact", "lookahead", "random", "qwen_zeroshot", "qwen_lora"),
         required=True,
     )
     parser.add_argument("--splits", type=Path, default=Path("splits.json"))
@@ -310,7 +310,7 @@ def main() -> None:
 
     dodge_danger, vlm_bridge = _ensure_rust_bins(args.threads)
 
-    if args.policy in ("hnn", "lookahead"):
+    if args.policy in ("hnn", "exact", "lookahead"):
         rows = _run_native_survival(
             dodge_danger,
             policy=args.policy,

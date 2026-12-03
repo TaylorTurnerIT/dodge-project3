@@ -22,19 +22,24 @@ def _load_optional(path: Path | None) -> dict | None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--hnn-gameplay", type=Path, required=True)
-    parser.add_argument("--lookahead-gameplay", type=Path, required=True)
+    parser.add_argument("--exact-gameplay", type=Path, default=None)
+    parser.add_argument("--lookahead-gameplay", type=Path, default=None)
     parser.add_argument("--random-gameplay", type=Path, required=True)
     parser.add_argument("--qwen-zs-gameplay", type=Path, default=None)
     parser.add_argument("--qwen-lora-gameplay", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
+    if args.exact_gameplay is None and args.lookahead_gameplay is None:
+        parser.error("provide at least one of --exact-gameplay or --lookahead-gameplay")
+
     entries = [
         ("Random", _load_optional(args.random_gameplay), "tab:gray"),
         ("Qwen3.5-0.8B\n(Zero-shot)", _load_optional(args.qwen_zs_gameplay), "tab:purple"),
         ("Qwen3.5-0.8B\n(LoRA)", _load_optional(args.qwen_lora_gameplay), "tab:green"),
         ("HNN Specialist\n(Ours)", _load_optional(args.hnn_gameplay), "tab:orange"),
-        ("Lookahead\n(Oracle)", _load_optional(args.lookahead_gameplay), "tab:blue"),
+        ("Exact Lookahead\n(HNN Cost)", _load_optional(args.exact_gameplay), "tab:blue"),
+        ("Lookahead\n(Oracle)", _load_optional(args.lookahead_gameplay), "tab:cyan"),
     ]
     present = [(label, data, color) for label, data, color in entries if data is not None]
 
