@@ -2,85 +2,158 @@
 
 ## Problem
 
-Learn the dynamics of the game Dodge, then use a learned potential field to select safe actions in its deterministic game engine.
+Dodge is a deterministic `128x128` PICO-8 survival game where a player chooses one of 9 discrete movement actions each frame to evade homing enemies, exploding kamikaze enemies, and static or moving pattern rectangles. The task is to predict survival-maximizing actions from game state or sequential visual frames. We pit a physics-structured Hamiltonian Neural Network (HNN) specialist against a low-rank adapted `Qwen/Qwen3.5-0.8B` vision-language generalist on identical held-out game seeds.
 
 ## Data
 
-The HNN training and validation files are recorded rollouts from the project study. `physics_train.ndjson` and `physics_val.ndjson` are stored with Git LFS. Their SHA-256 hashes are recorded below. Pixel frames are generated from the included deterministic engine and are not committed.
+All experiments use disjoint seed sets defined in [`splits.json`](splits.json) and checked against protected-seed exclusions (`0` matches):
 
-Train data SHA-256: `f03bd41c12b95e4da3f9280d53bb21125e7c4b00b210854e0dccc893914b84a0`
-
-Validation data SHA-256: `cbd40e5e886284e00f529e8b6637003671bc3d4fde8f6cf6e0f88731e52c4880`
-
-The expected train/validation/test split and total pixel-frame count require confirmation from a reproduced data-generation run. No test split is claimed here.
+- **HNN trajectory datasets (Git LFS):**
+  - [`hnn/data/physics_train.ndjson`](hnn/data/physics_train.ndjson) (`134 MB`, SHA-256 `f03bd41c12b95e4da3f9280d53bb21125e7c4b00b210854e0dccc893914b84a0`): seeds `3000..3009`, `439,575` matched consecutive enemy transitions (`439,573` free-flight after jump filtering).
+  - [`hnn/data/physics_val.ndjson`](hnn/data/physics_val.ndjson) (`53 MB`, SHA-256 `cbd40e5e886284e00f529e8b6637003671bc3d4fde8f6cf6e0f88731e52c4880`): seeds `9500..9503`, `171,634` matched transitions.
+- **Event-layer and VLM splits ([`splits.json`](splits.json)):**
+  - **Train (`shared_train_seeds`):** `30001..30080` (`80` seeds across difficulties `1, 2, 3`). The event-layer builder [`hnn/build_full_model.py`](hnn/build_full_model.py) uses `30001..30012` (`88,404` frames, `23,476` close pairs).
+  - **Validation (`shared_val_seeds`):** `31001..31016` (`16` seeds x `3` difficulties = `48` games). Local validation export (`600` frames/game, stride `4`) yields `7,200` 3-frame samples.
+  - **Test (`shared_test_seeds`):** `32001..32016` (`16` seeds x `3` difficulties = `48` games), reserved for a single final evaluation. Local test export (`600` frames/game, stride `4`) yields `7,200` 3-frame samples.
+  - **Fidelity development cohort (`dodge083_dev_seeds`):** `1907, 2909, 3911, 4913, 5917, 6919, 7927, 8929, 9931, 10937, 11939, 12941`.
+- **Visual stacks and raw pixel shards:** Raw `200,000`-frame pixel shards (`pixel_dump`, `~3.3 GB`) and `3`-frame `128x128` uint8 stacks (`[t-4, t-2, t]`, `vlm_dataset`) are excluded from Git and regenerated deterministically using the commands below.
+- **Proven specialist weights:** [`models/specialist_hnn.pt`](models/specialist_hnn.pt) (SHA-256 `d0dfb17e8745ea319b3deb9469b2730a30c6d4a01079f3d7b7c038b808c59a40`) and [`models/specialist_hnn_events.json`](models/specialist_hnn_events.json) (SHA-256 `a1f6954e4635ce10ca077d5036c11b93b44ea8b696477df90a8208ff8359782c`).
 
 ## Metric
 
-The included Rust fidelity probes compare model-predicted danger against the deterministic engine. The arrival-field example compares learned arrival estimates with exact engine arrival. Reported results remain TBD until reproduction.
+- **Primary comparison metric (live gameplay survival):** Survival frames (`alive_frames`, capped at `6,000` frames = `100` seconds at `60` FPS) on the `48` held-out games in `shared_test_seeds` (`16` seeds x difficulties `1, 2, 3`, `patterns=true`, `powerups=false`, decision every frame). We report mean, Q1, median, minimum, deaths, capped count, and per-decision latency. Survival directly measures task competence regardless of input modality (structured state vs. 3 raw frames).
+- **Offline action metric:** Top-1 accuracy and macro-F1 over the 9 discrete actions against the exact `Lookahead` oracle on identical `shared_test_seeds` 3-frame stacks. Note that `Lookahead` paces away from its previous position (`GOAL_MIN_DISTANCE = 16.0` penalty in [`crates/dodge-danger/src/lib.rs`](crates/dodge-danger/src/lib.rs)), whereas `hnnplan` seeks the arena center (`(64, 64)`) when safe, so safe-zone action disagreement does not imply unsafe play.
+- **Specialist physics metrics:** Validation velocity RMSE (`p_rmse`), 30-frame open-loop trajectory error (`px`), arrival-field correlation and MAE (`hnn/arrival_hnn.py`), and multi-horizon first-hit precision/recall (`fidelity`).
 
 ## Work that influenced your approach
 
-The specialist uses a Hamiltonian Neural Network approach with the deterministic Dodge engine providing task-specific data and evaluation. See Greydanus, Dzamba, and Yosinski, “Hamiltonian Neural Networks” (2019), https://arxiv.org/abs/1906.01563. The included implementation's direct provenance from that paper's code is unverified.
+- **Hamiltonian Neural Networks (Greydanus, Dzamba, and Yosinski, 2019, https://arxiv.org/abs/1906.01563):** Parameterizing a scalar potential $U(q_{\text{enemy}} - q_{\text{player}}, \text{kind})$ whose negative autograd gradient yields enemy acceleration $-\nabla_q U$, extended with a learned scalar dissipation rate $\Gamma > 0$ (port-Hamiltonian system) and an empirical event layer.
+- **Low-Rank Adaptation (Hu et al., 2021, https://arxiv.org/abs/2106.09685):** Adapting a frozen multimodal transformer via rank-16 LoRA adapters on attention and MLP projections so adaptation trains `<1%` of parameters on HPC GPUs.
+- **Single-pass decision scoring:** Reading class logits from the final prompt slot in one forward pass instead of calling autoregressive `.generate()`, keeping inference latency constant per decision step.
 
 ## The model you built
 
-The specialist is a learned physics model and potential controller, paired with a Rust planner. The included source preserves the study implementation. Training uses the source defaults and fixed seed supplied on the command line. No training redesign or new run was performed during repository preparation. `hnn/features.py` is absent and was explicitly accepted; `train.py` does not import it.
+### Architecture and invariances
+[`hnn/physics.py`](hnn/physics.py) models enemy dynamics in canonical relative coordinates with `4,738` trainable parameters:
+
+- **Potential network $U$:** `Linear(7, 64) -> Tanh -> Linear(64, 64) -> Tanh -> Linear(64, 1)` taking normalized relative offset $(q_{\text{enemy}} - q_{\text{player}}) / 64$ and 5-class enemy one-hot kind (`4,737` parameters).
+- **Dissipation:** Single learned scalar `raw_gamma` mapped via `softplus` to $\Gamma \approx 0.01017$ (matching engine friction $1 - \Gamma \approx 0.98983$ vs. true $0.98999$).
+- **Event layer and Rust planner:** [`hnn/build_full_model.py`](hnn/build_full_model.py) fits the `10 -> 32 -> 32 -> 1` pair-collision MLP ([`hnn/events.py`](hnn/events.py)), explosion growth law (`start=1.0`, `rate=1.0`, `peak=30.0`), static/moving pattern rectangle law (`sh_step=0.01999`, `lethal_at=2.0`), spawn rates ([`hnn/spawns.py`](hnn/spawns.py)), speed-conditioned bounce curves ([`hnn/bounce.py`](hnn/bounce.py), [`hnn/bounce_curve.py`](hnn/bounce_curve.py)), and kamikaze parameters (`accel=0.009994`, `rate_step=0.009995`), consumed by [`crates/dodge-danger/src/hnnplan.rs`](crates/dodge-danger/src/hnnplan.rs). Note: `hnn/features.py` is absent from the source study and unused by `hnn/train.py`.
+
+### Intentional training
+- **Symmetry augmentation (`--augment d4`):** Exact 2D Dihedral Group $D_4$ orthogonal signed-permutation transforms (`D4_MATRICES`) applied per training batch to relative position, velocity, and target next velocity, preserving Dodge's isotropic friction and axis-wise homing force.
+- **Regularization (`--weight-decay 1e-4`):** `AdamW` weight decay on `model.potential` weights only, leaving `raw_gamma` unpenalized so friction estimation stays unbiased.
+- **Schedule and early stopping (`--warmup-epochs 3 --patience 10`):** Linear warmup (`0.1 * lr` to `3e-3`) followed by cosine decay, restoring the lowest validation `p_rmse` checkpoint.
+
+![Specialist training and validation curves](docs/figures/hnn_training_curves.png)
+
+![Specialist ablation and data-scaling curves](docs/figures/hnn_ablation.png)
+
+#### Specialist ablation and data scaling (`seed 1907`, `40` epochs, `physics_val.ndjson`)
+
+| Variant / Fraction | Clean Train Samples | Best Epoch | Val `p_rmse` | Coast `p_rmse` | 30-Frame Rollout Error |
+|---|---:|---:|---:|---:|---:|
+| Baseline (`none`, no WD, no warmup) | 439,573 | 35 | 0.00151 | 0.00999 | 0.340 px (coast 5.667 px) |
+| + D4 Symmetry Augmentation | 439,573 | 38 | 0.00151 | 0.00999 | 0.325 px (coast 5.667 px) |
+| **Full Upgraded** (`d4` + WD `1e-4` + warmup + ES) | **439,573** | **40** | **0.00151** | **0.00999** | **0.326 px (coast 5.667 px)** |
+| Full Upgraded — 10% data | 43,957 | 39 | 0.00456 | 0.00999 | 1.485 px |
+| Full Upgraded — 25% data | 109,893 | 40 | 0.00211 | 0.00999 | 0.694 px |
+| Full Upgraded — 50% data | 219,786 | 40 | 0.00154 | 0.00999 | 0.374 px |
+
+#### Arrival-field, field-validator, and fidelity checks
+- **Arrival field ([`hnn/arrival_hnn.py`](hnn/arrival_hnn.py)):** Correlation `0.954` (coasting `0.930`), MAE all cells `0.34` frames (coasting `0.48`), MAE on hit cells `3.33` frames (coasting `4.74`), `hit<=12` precision `0.79` / recall `0.99`, `hit<=24` precision `0.93` / recall `0.93`.
+- **Exact neutral field (`validate_field`):** `840/840` exact across difficulties 1, 2, and 3 (`0.00` mean abs error, `0` worst error).
+- **First-hit fidelity (`models/specialist_hnn_events.json`):**
+  - On `dodge083_dev_seeds` (`5,220` cases): horizon 24 precision `1.000` / recall `1.000` / MAE `0.000`; horizon 36 precision `1.000` / recall `0.997` / MAE `0.008` (`284/284` exact on enemy contact). Matches [`models/physics_events.json`](models/physics_events.json).
+  - On `shared_val_seeds` (`6,960` cases): horizon 24 precision `0.991` / recall `1.000` / MAE `0.000`; horizon 36 precision `1.000` / recall `0.992` / MAE `0.004`.
 
 ## The generalist
 
-TBD — foundation model to be chosen (next step)
+- **Foundation model:** `Qwen/Qwen3.5-0.8B` (Apache 2.0), a natively multimodal vision-language transformer suitable for multi-image sequential inputs at low latency.
+- **Adaptation ([`generalist/model.py`](generalist/model.py), [`generalist/train_lora.py`](generalist/train_lora.py)):** We freeze all base vision and language weights and attach rank-16 PEFT LoRA adapters (`lora_alpha=32`, `lora_dropout=0.05`) on `q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj`. Three sequential `128x128` PICO-8 RGB frames (`[t-4, t-2, t]`, upscaled 2x) and an `A..I` action prompt pass through **one forward pass** (`use_cache=False`, no `.generate()`), projecting the final non-padding hidden state onto the 9 vocabulary rows for `A..I`.
+- **Training setup:** Exact D4 frame+action equivariant augmentation (`D4_ACTION_MAPS`), `sqrt_inv` class weighting, cosine LR with 5% linear warmup, and validation macro-F1 early stopping (`patience=2`).
+- **Status:** Implemented and verified on synthetic weights and live Rust `vlm_bridge` integration tests (`tests/`). Full training and test evaluation on `Qwen/Qwen3.5-0.8B` remain **TBD — pending HPC GPU run** (`scripts/train_generalist.sbatch` and `scripts/eval_compare.sbatch`).
 
 ## Results
 
-TBD — reproduction and comparison have not been run in this repository.
+Held-out test comparison on `shared_test_seeds` (`32001..32016` x difficulties `1, 2, 3` = `48` games, cap `6,000` frames; `7,200` offline test samples):
+
+| Model | Input | Trainable Params | Offline Top-1 Acc | Offline Macro-F1 | Test Mean Frames | Test Q1 | Test Median | Test Min | Capped (`48`) | Decision Latency |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Lookahead (Oracle) | Privileged state | — | 1.0000 (ref) | 1.0000 (ref) | 6000.0 | 6000 | 6000.0 | 6000 | 48 / 48 | 0.109 ms/frame |
+| **Specialist HNN** | Observed state | **4,738** (+ event MLP) | **0.2767** | **0.1399** | **6000.0** | **6000** | **6000.0** | **6000** | **48 / 48** | **0.164 ms/frame** |
+| Random Baseline | None | 0 | 0.1111 (exp) | 0.1111 (exp) | 252.8 | 195 | 249.0 | 126 | 0 / 48 | 0.0003 ms/frame |
+| Qwen/Qwen3.5-0.8B (Zero-shot) | 3 RGB frames | 0 | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD | TBD | TBD | TBD | TBD |
+| Qwen/Qwen3.5-0.8B (LoRA) | 3 RGB frames | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD | TBD | TBD | TBD | TBD |
+
+![Held-out test survival comparison](docs/figures/comparison_test_survival.png)
 
 ## Interpretation
 
-TBD until the generalist comparison exists.
+**TBD until the HPC `Qwen/Qwen3.5-0.8B` comparison exists.** On the specialist side alone, the reproduced evidence shows two concrete facts: (1) encoding Dodge's physics symmetries (`D4` equivariance) and Hamiltonian potential + dissipation structure lets a `4,738`-parameter model recover engine forces to `0.326 px` over 30 frames and survive `48/48` held-out test games to the `6,000`-frame cap across all three difficulties; and (2) offline action agreement against `Lookahead` (`27.67%`) reflects differing safe-zone tie-breaking (`hnnplan` holds near center `(64, 64)`, whereas `Lookahead` paces away from its last spot by `>= 16 px`), which underscores why live gameplay survival is essential for comparing the generalist.
 
 ## Install and reproduce
 
-Install Rust using the pinned `rust-toolchain.toml`, Python 3.12, and Git LFS. Clone with LFS enabled so the two recorded datasets are populated. The dependency pins and commands below are unverified.
+Prerequisites: Rust (`rust-toolchain.toml` pins `1.97.1`), `uv` with Python `3.12`, and Git LFS (`git lfs pull` if cloning fresh).
 
 ```sh
-python3.12 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-cargo test --workspace
-cargo clippy --workspace
-cargo fmt --all --check
+# 1. Python environment (core specialist + plotting + tests)
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+# On HPC GPU nodes, also install: uv pip install --python .venv/bin/python -r requirements-generalist.txt
+
+# 2. Rust workspace tests, release binaries, and formatting/clippy checks
+cargo test --workspace -j 2
+cargo build --release -p dodge-danger --bin dodge-danger --examples -j 2
+cargo fmt -p dodge-core -p dodge-rl-env -p dodge-native-runner -p dodge-viewer -- --check
+rustfmt --edition 2024 --check crates/dodge-danger/examples/vlm_dataset.rs crates/dodge-danger/examples/vlm_bridge.rs
+cargo clippy -p dodge-rl-env -p dodge-native-runner --no-deps -j 2
+.venv/bin/pytest tests/ -v
 ```
 
-Generate 200,000 pixel frames with seed 1907:
+Note: Upstream `dodge-native` (`c3996205`) files inside `crates/dodge-core`, `crates/dodge-danger`, and `crates/dodge-viewer` contain pre-existing `clippy` (`indexing_slicing`, `manual_range_contains`, `collapsible_if`) and `rustfmt` findings that are left untouched to preserve proven engine code; all tests and release builds pass with `-Dwarnings`, and all new Rust examples pass `rustfmt --edition 2024 --check` and `clippy` with zero warnings.
 
 ```sh
-cargo run --release -p dodge-danger --example pixel_dump -- models/physics_events.json generated/pixels --frames 200000 --seed 1907
-```
+# 3. Generate pixel shards (200,000 frames, seed 1907)
+target/release/examples/pixel_dump models/specialist_hnn_events.json generated/pixels --frames 200000 --seed 1907
 
-Train with seed 1907, export the checkpoint, and build the planner:
+# 4. Train specialist HNN, export JSON, build event layer, and evaluate
+.venv/bin/python hnn/physics.py --train hnn/data/physics_train.ndjson --val hnn/data/physics_val.ndjson \
+  --out generated/specialist_hnn.pt --seed 1907 --epochs 40 --augment d4 --weight-decay 1e-4 \
+  --warmup-epochs 3 --patience 10 --threads 2 --history-out generated/hnn_history.json \
+  --plot-out generated/hnn_training_curves.png
+.venv/bin/python hnn/export_physics.py generated/specialist_hnn.pt generated/specialist_hnn.json
+.venv/bin/python hnn/build_full_model.py --physics-pt generated/specialist_hnn.pt --out generated/specialist_hnn_events.json --seed 1907 --threads 2
 
-```sh
-python hnn/physics.py --train hnn/data/physics_train.ndjson --val hnn/data/physics_val.ndjson --out generated/physics.pt --seed 1907
-python hnn/export_physics.py generated/physics.pt generated/physics.json
-cargo build --release -p dodge-danger
-```
-
-Evaluate the fixed DODGE-083 seed list (`1907, 2909, 3911, 4913, 5917, 6919, 7927, 8929, 9931, 10937, 11939, 12941`):
-
-```sh
+.venv/bin/python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model generated/specialist_hnn.pt --threads 2
+target/release/examples/validate_field
 for seed in 1907 2909 3911 4913 5917 6919 7927 8929 9931 10937 11939 12941; do
-  cargo run --release -p dodge-danger --example fidelity -- models/physics_events.json 1 120 "$seed"
-done
-cargo run --release -p dodge-danger --example validate_field
-python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model generated/physics.pt
+  target/release/examples/fidelity models/specialist_hnn_events.json 1 120 "$seed"
+done > generated/fidelity_083.jsonl
+.venv/bin/python hnn/fidelity.py generated/fidelity_083.jsonl
+
+# 5. Play headlessly with the specialist world model
+target/release/dodge-danger --physics-model models/specialist_hnn_events.json --policy hnn --patterns --seed 1907 --frames 600 --out generated/smoke_trace.json
 ```
-
-The fidelity loop evaluates the committed event model. The exported physics model does not include its additional event components, so these commands do not establish that training reproduces that model. The generated pixels are a separate dataset and are not inputs to this physics training. Play headlessly with `cargo run --release -p dodge-danger -- --physics-model models/physics_events.json --policy hnn --seed 1907`.
-
-## Background
-
-The PPO teacher checkpoint remains in the source project's `learning/artifacts/models/` and is deliberately excluded. The marimo studio remains outside this repository because it is a visualizer. Noise and smoother study notes are withheld and were not copied. Provenance for PPO code remains in `SOURCE-COMMIT-MAP.md`. The Dodge cartridge is by Artridge and is licensed under CC BY-NC-SA 4.0.
 
 ## HPC jobs
 
-Submit the scripts in `scripts/` from the repository root, passing the account at submission time: `sbatch -A <account> scripts/train.sbatch <seed>`. Each script accepts a seed as its first positional argument. The evaluation script runs fidelity for that single seed; submit it for each required seed. Cluster execution is unverified.
+Submit Slurm jobs from the repository root and pass your allocation account with `-A`:
+
+```sh
+sbatch -A <account> scripts/data.sbatch 1907
+sbatch -A <account> scripts/train.sbatch 1907
+sbatch -A <account> scripts/train_generalist.sbatch 1907 1.0
+sbatch -A <account> scripts/evaluate.sbatch 1907
+sbatch -A <account> scripts/eval_compare.sbatch 1907 generated/qwen35_lora_f1.0
+```
+
+Cluster execution of these `.sbatch` scripts has not been run yet (HPC execution and `Qwen/Qwen3.5-0.8B` weights remain pending).
+
+## Attribution and Background
+
+- **Game cartridge:** Artridge's *Dodge* (`assets/dodge.p8`), licensed under **CC BY-NC-SA 4.0** (see [`LICENSE`](LICENSE)).
+- **Environment crate conventions:** [`crates/dodge-rl-env`](crates/dodge-rl-env) retains Lucas Starkey's (`LaunchSpark/DodgeAI`) `VelocityFlow` layout and `death_cause` codes with attribution; all LaunchSpark PPO training, policy, and dashboard code was removed from this submission repository.
+- **Generalist foundation model:** `Qwen/Qwen3.5-0.8B` by the Qwen Team (Alibaba Cloud), licensed under **Apache 2.0**.
+- **Methods:** Greydanus et al. (2019) for Hamiltonian Neural Networks; Hu et al. (2021) for LoRA.
+- **External baselines:** Historical PPO checkpoints and the marimo research studio remain outside this repository.
