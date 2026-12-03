@@ -97,6 +97,10 @@ Held-out test comparison on `shared_test_seeds` (`32001..32016` x difficulties `
 Prerequisites: Rust (`rust-toolchain.toml` pins `1.97.1`), `uv` with Python `3.12`, and Git LFS (`git lfs pull` if cloning fresh).
 
 ```sh
+# 0. Populate Git LFS datasets after cloning (if git-lfs hooks are not global)
+git lfs install --local
+git lfs pull
+
 # 1. Python environment (core specialist + plotting + tests)
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements.txt

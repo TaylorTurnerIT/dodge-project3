@@ -1,29 +1,81 @@
 # Verification record
 
-## Repository preparation
+## Environment and pinned versions
 
-The repository was initialized locally from `dodge-native` git archive commit `c39962051178b9dd140b0ee9d92bc55b768eb24c`. The HNN source was copied from `/Users/taylor/.t3/projects/hnn-road-game/hnn` at Taylor's specified location. Training and evaluation were not run.
+- **Machine and OS:** Apple Silicon (`arm64`), macOS `27.0.1` (build `26A434`)
+- **Rust toolchain (`rust-toolchain.toml`):** `rustc 1.97.1 (8bab26f4f 2026-07-14)`, `cargo 1.97.1 (c980f4866 2026-06-30)`
+- **Python (`uv` managed `.venv`):** `Python 3.12.15`
+- **Pinned Python packages (`requirements.txt`):** `matplotlib==3.11.2`, `numpy==2.1.3`, `pillow==13.0.0`, `pytest==9.2.0`, `torch==2.6.0`
+- **Git LFS (`nix shell nixpkgs#git-lfs`):** `git-lfs/3.8.1 (darwin arm64)`
 
-`hnn/features.py` was not present in the specified source directory and Taylor explicitly accepted its omission. `train.py` does not import it. The inventory file `project3-file-inventory.md` was not available, as Taylor reported.
+## Repository scope and provenance
 
-## Data hashes
+- Initialized from `dodge-native` commit `c39962051178b9dd140b0ee9d92bc55b768eb24c` and the local `hnn/` study directory.
+- LaunchSpark's `learning/` directory and `SOURCE-COMMIT-MAP.md` were removed. `crates/dodge-rl-env` stays in the workspace with attribution to LaunchSpark/DodgeAI for `VelocityFlow` and `death_cause` conventions.
+- `hnn/features.py` does not exist in the source study and is not imported by `hnn/train.py`; Taylor explicitly accepted its omission. `project3-file-inventory.md` was unavailable; Section 2 of the project requirements was used as the source of truth.
+- Missing event-layer scripts (`events.py`, `bounce.py`, `bounce_curve.py`, `spawns.py`, `fit_kamikaze_observed.py`, `fidelity_accel.py`, `fidelity_kamikaze_rate.py`, `fidelity.py`) were imported and wired through `hnn/build_full_model.py`.
 
-- `hnn/data/physics_train.ndjson`: `f03bd41c12b95e4da3f9280d53bb21125e7c4b00b210854e0dccc893914b84a0`
-- `hnn/data/physics_val.ndjson`: `cbd40e5e886284e00f529e8b6637003671bc3d4fde8f6cf6e0f88731e52c4880`
+## Artifact SHA-256 hashes
+
+- `hnn/data/physics_train.ndjson` (Git LFS): `f03bd41c12b95e4da3f9280d53bb21125e7c4b00b210854e0dccc893914b84a0`
+- `hnn/data/physics_val.ndjson` (Git LFS): `cbd40e5e886284e00f529e8b6637003671bc3d4fde8f6cf6e0f88731e52c4880`
 - `hnn/physics.pt`: `50f971f43cbf77317b72d45894ed9e2dcbaf02ab00264cf6a4f4bd93d7d1cd7b`
+- `models/specialist_hnn.pt`: `d0dfb17e8745ea319b3deb9469b2730a30c6d4a01079f3d7b7c038b808c59a40`
+- `models/specialist_hnn_events.json`: `a1f6954e4635ce10ca077d5036c11b93b44ea8b696477df90a8208ff8359782c`
 
-## State and limits
+## Seed splits (`splits.json`)
 
-The clean-clone reproduction, Rust build and tests, Python training, weight export, fidelity evaluation, arrival evaluation, and gameplay were not run. No results are asserted. Git LFS was initialized and both NDJSON files were committed as LFS pointers. The required per-command invocation is `nix shell nixpkgs#git-lfs -c git lfs ...`.
+- `master_seed`: `1907`
+- `physics_train_seeds`: `3000..3009` (`0` protected-seed matches)
+- `physics_val_seeds`: `9500..9503` (`0` protected-seed matches)
+- `shared_train_seeds`: `30001..30080` (`0` protected-seed matches)
+- `shared_val_seeds`: `31001..31016` (`0` protected-seed matches)
+- `shared_test_seeds`: `32001..32016` (`0` protected-seed matches; touched once at end for specialist/baseline test metrics)
+- `dodge083_dev_seeds`: `1907, 2909, 3911, 4913, 5917, 6919, 7927, 8929, 9931, 10937, 11939, 12941` (`0` protected-seed matches)
+- `validate_field` internal seeds (`0..23`): `0` protected-seed matches
 
-The repository is private. Foundation model choice and comparison remain TBD. HPC execution remains with Taylor.
+## Verification results (including clean-room clone)
 
-## Review and publication gates
+Clean-room verification ran in `../dodge-project3-verify` cloned via `nix shell nixpkgs#git-lfs -c git clone`, followed by `git lfs install --local && git lfs pull` and the commands in `README.md`.
 
-The README originally trained the potential controller and passed its output to the physics exporter. Those are different model formats. The instructions now train the physics model and export its checkpoint. The event model used for fidelity has additional components, so equivalence to the exported physics model remains unverified. The generated pixel data is not consumed by physics training.
+| Check | Scope / Command | Status | Observed result |
+|---|---|---|---|
+| Rust workspace tests | `cargo test --workspace -j 2` | Passed | `226/226` tests passed (`dodge-core` 140, `dodge-danger` 17, `dodge-native-runner` 5, `dodge-rl-env` 53, `dodge-viewer` 11), also verified in clean clone |
+| Rust release build | `cargo build --release -p dodge-danger --bin dodge-danger --examples -j 2` | Passed | Zero errors/warnings under `.cargo/config.toml` `-Dwarnings` |
+| Rust fmt & clippy (Option A) | `cargo fmt` on `dodge-core`, `dodge-rl-env`, `dodge-native-runner`, `dodge-viewer`; `rustfmt --edition 2024 --check` on `vlm_dataset.rs` and `vlm_bridge.rs`; `cargo clippy` on `dodge-rl-env`, `dodge-native-runner`, `vlm_dataset`, `vlm_bridge` | Passed | Zero warnings in new files and clean crates; unmodified upstream `c3996205` files in `dodge-core`, `dodge-danger`, and `dodge-viewer` retain pre-existing `clippy`/`fmt` findings (documented below) |
+| Python unit & bridge tests | `.venv/bin/pytest tests/ -v` | Passed | `9/9` passed (`test_hnn_physics.py`, `test_generalist_d4.py`, `test_generalist_model.py` incl. live `vlm_bridge` subprocess round-trip), also verified in clean clone |
+| Pixel generation (smoke) | `pixel_dump models/specialist_hnn_events.json ... --frames 4000 --seed 1907` + `hnn/pixels_peek.py` | Passed (smoke) | Wrote `4,000` frames cleanly in clean clone; full `200,000`-frame shard generation was skipped locally to avoid writing ~3.3 GB before push |
+| Specialist HNN training (full) | `hnn/physics.py --seed 1907 --epochs 40 --augment d4 --weight-decay 1e-4 --warmup-epochs 3 --patience 10` | Passed | `val_p_rmse = 0.00151` (coasting `0.00999`), `1 - Gamma = 0.98983` (engine `0.98999`), 30-frame rollout `0.326 px` (coasting `5.667 px`), reproduced identically in clean clone |
+| Specialist ablations & scaling | `baseline`, `d4_only`, `full_upgraded`, `data_frac` in `{0.1, 0.25, 0.5, 1.0}` | Passed | Saved `docs/evidence/hnn_ablation_and_scaling.json` and `docs/figures/hnn_ablation.png` |
+| Full event-layer build | `hnn/build_full_model.py` on `30001..30012` x D1–D3 | Passed | `events.py` acc `0.980`, `blast` `{1.0, 1.0, 30.0}`, `rect` `{0.01999, 2.0}`, `kamikaze_accel=0.009994`, `kamikaze_rate={25.0, 0.009995}`; `models/specialist_hnn_events.json` (`134,515` bytes) |
+| Arrival-field evaluation | `hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model ...` | Passed | `corr 0.954`, `MAE all 0.34`, `MAE hit cells 3.33`, `hit<=12` P `0.79` R `0.99`, `hit<=24` P `0.93` R `0.93` (clean clone matches `models/specialist_hnn.pt` and `hnn/physics.pt`) |
+| Exact field validator | `target/release/examples/validate_field` | Passed | `840/840` exact across D1–D3 (`0.00` MAE, `0` worst), also verified in clean clone |
+| First-hit fidelity probes | `fidelity` on DODGE-083 (`12` seeds) & `shared_val_seeds` (`16` seeds) | Passed | DODGE-083 (`5,220` cases): H24 P `1.000`/R `1.000`, H36 P `1.000`/R `0.997`, MAE `0.008` (matches `models/physics_events.json`); Val (`6,960` cases): H24 P `0.991`/R `1.000`, H36 P `1.000`/R `0.992`; clean clone seed `1907`: `30/30` exact |
+| Headless gameplay smoke | `dodge-danger --physics-model models/specialist_hnn_events.json --policy hnn --patterns --seed 1907 --frames 600` | Passed | `survival=600 dead=false frames=600`, also verified in clean clone |
+| VLM dataset export (smoke + val/test) | `vlm_dataset` on `shared_val_seeds` and `shared_test_seeds` (`600` frames/game, stride `4`, gap `2`) | Passed | `7,200` val samples and `7,200` test samples (`200`-frame clean-clone smoke wrote `50` samples) |
+| Held-out gameplay comparison (specialist & baselines) | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `6,000`) | Passed | `hnn`: `48/48` capped (`6000.0`, `0.164 ms/frame`); `lookahead`: `48/48` capped (`6000.0`, `0.109 ms/frame`); `random`: `mean 252.8`, `0/48` capped (`min 126`) |
+| Offline HNN vs. Lookahead agreement | `generalist.eval_offline --mode hnn_recorded --split test --confirm-final-test` | Passed | `top1_acc=0.2767`, `macro_f1=0.1399` (`7,200` samples; diverges on safe-zone pacing vs. center-seeking) |
 
-The fidelity command now iterates over the requested nonconsecutive seeds. The `validate_field` example uses its own hard-coded seeds, whose protected-seed status has not been checked. Do not run it until that check passes. The Python dependency pins have not been installed or tested.
+### Upstream `clippy` and `rustfmt` deviation (Option A)
 
-The initial tracked-tree publication scan found 0 private identifier matches, 2 protected-seed fixed-string matches in `assets/dodge.p8`, and 1 email-pattern match in `hnn/physics.pt`. Both protected-seed matches are substrings of longer digit sequences. The email-pattern match occurs in a binary checkpoint. Taylor removed the scan blocking rule before the initial push.
+Running `cargo clippy --workspace --all-targets` and `cargo fmt --all --check` workspace-wide fails on unmodified upstream files from `dodge-native` `c3996205`:
+- `crates/dodge-core`: 31 `clippy::indexing_slicing` errors in `src/m0_policy.rs`, `src/planner.rs`, and `src/value.rs`.
+- `crates/dodge-danger`: 18 lib / 19 `--all-targets` clippy errors (such as `manual_range_contains`), plus formatting diffs in 7 unmodified files (`examples/bounce_probe.rs`, `examples/explain_death.rs`, `examples/fidelity_hard.rs`, `examples/pixel_dump.rs`, `src/deaths.rs`, `src/hnnplan.rs`, `src/observe.rs`).
+- `crates/dodge-viewer`: 1 `clippy::collapsible_if` error in `src/main.rs`.
 
-The one-minute system load was above 8 during this review. Build, training, evaluation, and clean-room verification were not run.
+Those upstream files were kept untouched to preserve proven engine behavior; all new Rust code (`vlm_dataset.rs`, `vlm_bridge.rs`) and `dodge-rl-env` / `dodge-native-runner` pass `rustfmt` and `clippy` cleanly.
+
+## Publish and hygiene scan
+
+Scanned all `167` tracked files (`git ls-files`) prior to push:
+- **Private identifiers:** `0` matches.
+- **Protected seeds:** `2` fixed-string matches in `assets/dodge.p8` (substring occurrences inside longer cartridge hex/digit strings; `0` matches in `splits.json`, scripts, docs, or evidence files).
+- **Email pattern:** `2` matches in binary checkpoints (`1` in `hnn/physics.pt`, `1` in `models/specialist_hnn.pt`; `0` matches in text files).
+- **Absolute user home paths:** `0` matches across all tracked files.
+- **Files > 100 MB outside Git LFS:** `0`.
+- **LaunchSpark `learning/` or `SOURCE-COMMIT-MAP.md`:** `0` files present.
+
+## Unverified / TBD (pending HPC execution)
+
+- `Qwen/Qwen3.5-0.8B` zero-shot and LoRA GPU training (`scripts/train_generalist.sbatch`) and final test evaluation (`scripts/eval_compare.sbatch`) were not executed on this Mac and remain **TBD — pending HPC GPU run**.
+- Full `200,000`-frame `pixel_dump` generation and cluster submission of all `.sbatch` jobs remain with Taylor on the HPC cluster.
