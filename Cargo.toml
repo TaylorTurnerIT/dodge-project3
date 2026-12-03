@@ -7,7 +7,6 @@ members = [
     "crates/dodge-native-runner",
     "crates/dodge-viewer",
 ]
-exclude = ["learning/native"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
