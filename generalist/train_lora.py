@@ -1,0 +1,376 @@
+"""Train Qwen3.5 single-pass LoRA generalist on 3-frame Dodge stacks."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from torch import nn
+from torch.utils.data import DataLoader
+
+from generalist.common import (
+    FrameStackDataset,
+    compute_classification_metrics,
+)
+from generalist.model import SinglePassQwenDecisionModel, collate_decision_batch
+
+
+def _check_not_test_leakage(data_dir: Path, splits_path: Path | None) -> None:
+    if splits_path is None or not splits_path.exists():
+        return
+    manifest = data_dir / "manifest.json"
+    if not manifest.exists():
+        return
+    splits = json.loads(splits_path.read_text())
+    test_seeds = set(splits.get("shared_test_seeds", []))
+    used_seeds = set(json.loads(manifest.read_text()).get("seeds", []))
+    overlap = sorted(test_seeds & used_seeds)
+    if overlap:
+        raise ValueError(
+            f"Refusing to train/validate on held-out test seeds in {data_dir}: {overlap}"
+        )
+
+
+def _compute_class_weights(labels: np.ndarray, mode: str, num_classes: int = 9) -> torch.Tensor | None:
+    if mode == "none":
+        return None
+    counts = np.bincount(labels, minlength=num_classes).astype(np.float64)
+    weights = np.zeros(num_classes, dtype=np.float64)
+    present = counts > 0
+    weights[present] = 1.0 / np.sqrt(counts[present])
+    if present.any():
+        weights[present] /= weights[present].mean()
+    return torch.tensor(weights, dtype=torch.float32)
+
+
+def _plot_training_curves(history: list[dict], best_epoch: int, out_path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    epochs = [row["epoch"] for row in history]
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.0))
+
+    ax1.plot(epochs, [r["train_loss"] for r in history], label="Train CE loss", linewidth=1.8)
+    ax1.plot(epochs, [r["val_loss"] for r in history], label="Val CE loss", linewidth=1.8)
+    if best_epoch > 0:
+        ax1.axvline(best_epoch, color="tab:green", linestyle="--", label=f"Best epoch ({best_epoch})")
+    ax1.set_xlabel("Epoch")
+    ax1.set_ylabel("Cross-entropy loss")
+    ax1.set_title("Generalist LoRA Loss")
+    ax1.legend()
+    ax1.grid(alpha=0.3)
+
+    ax2.plot(epochs, [r["val_top1_acc"] for r in history], marker="o", label="Val Top-1 Acc", linewidth=1.8)
+    ax2.plot(epochs, [r["val_macro_f1"] for r in history], marker="s", label="Val Macro-F1", linewidth=1.8)
+    if best_epoch > 0:
+        ax2.axvline(best_epoch, color="tab:green", linestyle="--", label=f"Best epoch ({best_epoch})")
+    ax2.set_xlabel("Epoch")
+    ax2.set_ylabel("Score")
+    ax2.set_ylim(0.0, 1.0)
+    ax2.set_title("Generalist Validation Metrics")
+    ax2.legend()
+    ax2.grid(alpha=0.3)
+
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
+@torch.no_grad()
+def evaluate_decision_model(
+    model: SinglePassQwenDecisionModel,
+    loader: DataLoader,
+    criterion: nn.Module,
+    device: torch.device,
+) -> tuple[float, dict]:
+    model.eval()
+    total_loss = 0.0
+    total_n = 0
+    all_true: list[np.ndarray] = []
+    all_pred: list[np.ndarray] = []
+
+    for inputs, labels in loader:
+        moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
+        labels_dev = labels.to(device)
+        logits = model(**moved).float()
+        loss = criterion(logits, labels_dev)
+        bs = int(labels.shape[0])
+        total_loss += float(loss.item()) * bs
+        total_n += bs
+        all_true.append(labels.numpy())
+        all_pred.append(logits.argmax(dim=-1).cpu().numpy())
+
+    y_true = np.concatenate(all_true) if all_true else np.empty((0,), dtype=np.int64)
+    y_pred = np.concatenate(all_pred) if all_pred else np.empty((0,), dtype=np.int64)
+    metrics = compute_classification_metrics(y_true, y_pred)
+    mean_loss = total_loss / max(total_n, 1)
+    return float(mean_loss), metrics
+
+
+def train_lora_loop(
+    model: SinglePassQwenDecisionModel,
+    processor: Any,
+    train_ds: FrameStackDataset,
+    val_ds: FrameStackDataset,
+    *,
+    out_dir: Path,
+    epochs: int = 5,
+    batch_size: int = 4,
+    grad_accum: int = 8,
+    lr: float = 2e-4,
+    weight_decay: float = 0.01,
+    warmup_ratio: float = 0.05,
+    label_smoothing: float = 0.0,
+    class_weight: str = "none",
+    patience: int = 2,
+    upscale: int = 2,
+    seed: int = 1907,
+    zero_shot_eval: bool = False,
+    device: torch.device | None = None,
+) -> dict:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+    if device is None:
+        try:
+            device = next(model.backbone.parameters()).device
+        except StopIteration:
+            device = torch.device("cpu")
+
+    def collate_fn(items: list[dict]):
+        return collate_decision_batch(items, processor, upscale=upscale)
+
+    gen = torch.Generator().manual_seed(seed)
+    train_loader = DataLoader(
+        train_ds, batch_size=batch_size, shuffle=True, generator=gen, collate_fn=collate_fn
+    )
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, collate_fn=collate_fn)
+
+    train_labels = train_ds.actions[train_ds.indices]
+    weights = _compute_class_weights(train_labels, class_weight)
+    if weights is not None:
+        weights = weights.to(device)
+    criterion = nn.CrossEntropyLoss(weight=weights, label_smoothing=label_smoothing)
+
+    trainable_params = [p for p in model.backbone.parameters() if p.requires_grad]
+    if not trainable_params:
+        raise RuntimeError("No trainable LoRA parameters found in backbone")
+
+    optimizer = torch.optim.AdamW(trainable_params, lr=lr, weight_decay=weight_decay)
+    steps_per_epoch = max(1, math.ceil(len(train_loader) / max(1, grad_accum)))
+    total_steps = max(1, steps_per_epoch * epochs)
+    warmup_steps = int(round(total_steps * warmup_ratio))
+
+    def lr_lambda(step: int) -> float:
+        if warmup_steps > 0 and step < warmup_steps:
+            return max(0.1, float(step + 1) / float(warmup_steps))
+        progress = float(step - warmup_steps) / float(max(1, total_steps - warmup_steps))
+        return max(0.0, 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress))))
+
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+
+    zero_shot_summary = None
+    if zero_shot_eval:
+        zs_loss, zs_metrics = evaluate_decision_model(model, val_loader, criterion, device)
+        zero_shot_summary = {
+            "val_loss": zs_loss,
+            "val_top1_acc": zs_metrics["top1_acc"],
+            "val_macro_f1": zs_metrics["macro_f1"],
+        }
+        print(
+            f"zero-shot val: loss={zs_loss:.4f} acc={zs_metrics['top1_acc']:.4f} "
+            f"macro_f1={zs_metrics['macro_f1']:.4f}",
+            flush=True,
+        )
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    started = time.time()
+    best_score = (-1.0, -float("inf"))  # (val_macro_f1, -val_loss)
+    best_epoch = 0
+    stale = 0
+    history: list[dict] = []
+
+    for epoch in range(epochs):
+        model.train()
+        optimizer.zero_grad()
+        running_loss = 0.0
+        seen = 0
+
+        for step_idx, (inputs, labels) in enumerate(train_loader):
+            moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
+            labels_dev = labels.to(device)
+            logits = model(**moved).float()
+            loss = criterion(logits, labels_dev)
+            (loss / max(1, grad_accum)).backward()
+
+            bs = int(labels.shape[0])
+            running_loss += float(loss.item()) * bs
+            seen += bs
+
+            if (step_idx + 1) % grad_accum == 0 or (step_idx + 1) == len(train_loader):
+                torch.nn.utils.clip_grad_norm_(trainable_params, 1.0)
+                optimizer.step()
+                scheduler.step()
+                optimizer.zero_grad()
+
+        train_loss = running_loss / max(seen, 1)
+        val_loss, val_metrics = evaluate_decision_model(model, val_loader, criterion, device)
+        current_lr = optimizer.param_groups[0]["lr"]
+        row = {
+            "epoch": epoch + 1,
+            "lr": float(current_lr),
+            "train_loss": float(train_loss),
+            "val_loss": float(val_loss),
+            "val_top1_acc": float(val_metrics["top1_acc"]),
+            "val_macro_f1": float(val_metrics["macro_f1"]),
+        }
+        history.append(row)
+        print(
+            f"epoch {epoch + 1}/{epochs} lr={current_lr:.6f} train_loss={train_loss:.4f} "
+            f"val_loss={val_loss:.4f} acc={val_metrics['top1_acc']:.4f} "
+            f"macro_f1={val_metrics['macro_f1']:.4f} ({time.time() - started:.1f}s)",
+            flush=True,
+        )
+
+        score = (float(val_metrics["macro_f1"]), -float(val_loss))
+        if score > best_score:
+            best_score = score
+            best_epoch = epoch + 1
+            stale = 0
+            model.save_adapter(
+                out_dir,
+                extra_meta={
+                    "seed": seed,
+                    "best_epoch": best_epoch,
+                    "best_val_top1_acc": float(val_metrics["top1_acc"]),
+                    "best_val_macro_f1": float(val_metrics["macro_f1"]),
+                    "best_val_loss": float(val_loss),
+                    "upscale": upscale,
+                    "frame_stack": train_ds.frame_stack,
+                },
+            )
+        else:
+            stale += 1
+            if patience > 0 and stale >= patience:
+                print(f"early stop at epoch {epoch + 1}; best epoch {best_epoch}", flush=True)
+                break
+
+    trainable_n, total_n = model.parameter_counts()
+    summary = {
+        "model_id": model.model_id,
+        "seed": seed,
+        "trainable_params": trainable_n,
+        "total_params": total_n,
+        "train_samples": len(train_ds),
+        "val_samples": len(val_ds),
+        "elapsed_sec": round(time.time() - started, 3),
+        "best_epoch": best_epoch,
+        "zero_shot": zero_shot_summary,
+        "history": history,
+    }
+    (out_dir / "history.json").write_text(json.dumps(summary, indent=2) + "\n")
+    _plot_training_curves(history, best_epoch, out_dir / "training_curves.png")
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-id", default="Qwen/Qwen3.5-0.8B")
+    parser.add_argument("--train-dir", type=Path, required=True)
+    parser.add_argument("--val-dir", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--splits", type=Path, default=Path("splits.json"))
+    parser.add_argument("--seed", type=int, default=1907)
+    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--grad-accum", type=int, default=8)
+    parser.add_argument("--lr", type=float, default=2e-4)
+    parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument("--warmup-ratio", type=float, default=0.05)
+    parser.add_argument("--lora-r", type=int, default=16)
+    parser.add_argument("--lora-alpha", type=int, default=32)
+    parser.add_argument("--lora-dropout", type=float, default=0.05)
+    parser.add_argument("--augment", choices=("none", "d4"), default="d4")
+    parser.add_argument("--label-smoothing", type=float, default=0.0)
+    parser.add_argument("--class-weight", choices=("none", "sqrt_inv"), default="none")
+    parser.add_argument("--patience", type=int, default=2)
+    parser.add_argument("--data-frac", type=float, default=1.0)
+    parser.add_argument("--upscale", type=int, default=2)
+    parser.add_argument("--zero-shot-eval", action="store_true")
+    parser.add_argument("--bf16", action="store_true")
+    parser.add_argument("--fp16", action="store_true")
+    parser.add_argument("--max-train-samples", type=int, default=None)
+    parser.add_argument("--max-val-samples", type=int, default=None)
+    parser.add_argument("--threads", type=int, default=2)
+    args = parser.parse_args()
+
+    torch.set_num_threads(max(1, args.threads))
+    _check_not_test_leakage(args.train_dir, args.splits)
+    _check_not_test_leakage(args.val_dir, args.splits)
+
+    dtype = torch.bfloat16 if args.bf16 else (torch.float16 if args.fp16 else None)
+    device_map = "auto" if torch.cuda.is_available() else None
+
+    train_ds = FrameStackDataset(
+        args.train_dir,
+        data_frac=args.data_frac,
+        max_samples=args.max_train_samples,
+        seed=args.seed,
+        augment=args.augment,
+    )
+    val_ds = FrameStackDataset(
+        args.val_dir,
+        max_samples=args.max_val_samples,
+        seed=args.seed,
+        augment="none",
+    )
+
+    model, processor = SinglePassQwenDecisionModel.from_pretrained(
+        args.model_id,
+        dtype=dtype,
+        device_map=device_map,
+        apply_lora=True,
+        lora_r=args.lora_r,
+        lora_alpha=args.lora_alpha,
+        lora_dropout=args.lora_dropout,
+    )
+    trainable, total = model.parameter_counts()
+    print(f"loaded {args.model_id}: trainable={trainable:,} / total={total:,} ({100.0 * trainable / total:.2f}%)")
+
+    train_lora_loop(
+        model,
+        processor,
+        train_ds,
+        val_ds,
+        out_dir=args.out_dir,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        grad_accum=args.grad_accum,
+        lr=args.lr,
+        weight_decay=args.weight_decay,
+        warmup_ratio=args.warmup_ratio,
+        label_smoothing=args.label_smoothing,
+        class_weight=args.class_weight,
+        patience=args.patience,
+        upscale=args.upscale,
+        seed=args.seed,
+        zero_shot_eval=args.zero_shot_eval,
+    )
+
+
+if __name__ == "__main__":
+    main()

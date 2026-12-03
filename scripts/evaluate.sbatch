@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=dodge-p3-eval
 #SBATCH --time=08:00:00
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 set -euo pipefail
 ROOT="${SLURM_SUBMIT_DIR:?submit from the repository root}"
-SEED="${1:?usage: sbatch scripts/evaluate.sbatch SEED}"
+SEED="${1:?usage: sbatch -A <account> scripts/evaluate.sbatch SEED}"
 cd "$ROOT"
-cargo run --release -p dodge-danger --example fidelity -- models/physics_events.json 1 120 "$SEED"
-cargo run --release -p dodge-danger --example validate_field
-python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model generated/physics.pt
+
+if [ -d ".venv" ]; then
+  . .venv/bin/activate
+fi
+
+cargo build --release -p dodge-danger --bin dodge-danger --example fidelity --example validate_field
+target/release/examples/fidelity models/specialist_hnn_events.json 1 120 "$SEED" > generated/fidelity_seed.jsonl
+python hnn/fidelity.py generated/fidelity_seed.jsonl --json-out generated/fidelity_seed.json
+target/release/examples/validate_field
+python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model models/specialist_hnn.pt --threads 4
