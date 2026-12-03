@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 
 import numpy as np
 import torch
 
+sys.path.insert(0, str(Path(__file__).parent))
 import physics
 
 HORIZON = 36
@@ -113,10 +115,12 @@ def main() -> None:
     parser.add_argument("--model", type=Path, default=Path(__file__).parent / "physics.pt")
     parser.add_argument("--frames", type=int, default=120)
     parser.add_argument("--stride", type=int, default=7)
+    parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args()
+    torch.set_num_threads(max(1, args.threads))
 
     model = physics.Physics()
-    model.load_state_dict(torch.load(args.model))
+    model.load_state_dict(torch.load(args.model, map_location="cpu", weights_only=True))
     frames = load_frames(args.val, args.frames, args.stride)
     enemies, valid, player, exact = stack(frames)
     print(f"{len(frames)} frames, {physics_cells().shape[0]} cells each, horizon {HORIZON}")
