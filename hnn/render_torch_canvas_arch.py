@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate publication-grade Torch Canvas style architecture SVGs and PNGs.
 
-Produces reproducible 1:1 comparable architecture diagrams for:
+Produces reproducible 1:1 comparable portrait architecture diagrams (flow runs
+top to bottom, independent branches sit side by side) for:
 1. SpecialistHNNPlanner  (docs/figures/arch_specialist_hnn.{svg,png})
 2. ExactLookaheadPlanner (docs/figures/arch_exact_lookahead.{svg,png})
 
@@ -27,9 +28,10 @@ ROOT = Path(__file__).resolve().parent.parent
 MODEL_JSON = ROOT / "models" / "specialist_hnn_events.json"
 FIG_DIR = ROOT / "docs" / "figures"
 
-VIEWBOX_W = 1680
-VIEWBOX_H = 1280
-PNG_WIDTH = 2200
+VIEWBOX_W = 1360
+VIEWBOX_H = 2344
+PNG_WIDTH = 1900
+LINE_H = 16.0
 
 FONT_SANS = '"IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif'
 FONT_MONO = '"IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace'
@@ -133,6 +135,11 @@ class ModelSummary:
     rect_lethal_at: float
     spawn_points: int
     spawn_radius: float
+    spawn_xy: tuple[tuple[float, float], ...]
+    collision_near: float
+    narrow_target: float
+    knots_d1: tuple[float, float]
+    knots_max: float
 
 
 def load_verified_summary() -> ModelSummary:
@@ -160,6 +167,13 @@ def load_verified_summary() -> ModelSummary:
     spawn = raw["spawn"]
     kami_acc = float(raw["kamikaze_acceleration"])
     kami_rate = raw["kamikaze_rate"]
+    curves = raw["bounce_curve"]
+    # The diagram omits these optional laws, so fail if a new model turns them on.
+    assert "crush" not in raw, "model gained a crush MLP; add it to the diagram"
+    assert rect["lethal_frames"] == 0 and not rect["size_oscillation"], "update the RectLaw steps"
+
+    def knots(*difficulties: str) -> list[float]:
+        return [point[0] for d in difficulties for series in curves[d].values() for point in series]
 
     return ModelSummary(
         physics_params=physics_params,
@@ -176,6 +190,11 @@ def load_verified_summary() -> ModelSummary:
         rect_lethal_at=float(rect["lethal_at"]),
         spawn_points=len(spawn["points"]),
         spawn_radius=float(spawn["radius"]),
+        spawn_xy=tuple((float(p["x"]), float(p["y"])) for p in spawn["points"]),
+        collision_near=float(raw["collision"]["near"]),
+        narrow_target=float(rect["narrow_target"]),
+        knots_d1=(min(knots("1")), max(knots("1"))),
+        knots_max=max(knots("2", "3")),
     )
 
 
@@ -253,6 +272,10 @@ def format_rich_tspans(text: str, base_size: float) -> tuple[str, bool]:
     return "".join(parts), True
 
 
+def band_height(lines: int, stacked: bool) -> float:
+    return lines * LINE_H + (28.0 if stacked else 10.0)
+
+
 class SvgBuilder:
     """Lightweight SVG builder emitting clean Torch Canvas styling."""
 
@@ -290,12 +313,6 @@ class SvgBuilder:
             f"""<style>
   .sans {{ font-family: {FONT_SANS}; }}
   .mono {{ font-family: {FONT_MONO}; }}
-  .title {{ font-family: {FONT_SANS}; font-size: 20px; font-weight: 700; fill: {INK}; }}
-  .subtitle {{ font-family: {FONT_SANS}; font-size: 12.5px; font-weight: 400; fill: {MUTED}; }}
-  .sec-hdr {{ font-family: {FONT_SANS}; font-size: 14px; font-weight: 700; }}
-  .node-hdr {{ font-family: {FONT_SANS}; font-size: 13px; font-weight: 600; }}
-  .node-sub {{ font-family: {FONT_SANS}; font-size: 11px; font-weight: 400; }}
-  .node-mono {{ font-family: {FONT_MONO}; font-size: 11px; font-weight: 500; }}
   .pill-txt {{ font-family: {FONT_MONO}; font-size: 10.5px; font-weight: 600; fill: {INK}; }}
   .edge-line {{ fill: none; stroke: {EDGE}; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }}
   .stream-line {{ fill: none; stroke: {STREAM}; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }}
@@ -324,30 +341,6 @@ class SvgBuilder:
             f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
             f'rx="{rx:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{stroke_width:.2f}"{filt} />'
         )
-
-    def text(
-        self,
-        x: float,
-        y: float,
-        content: str,
-        cls: str = "node-hdr",
-        fill: str | None = None,
-        anchor: str = "start",
-        size: float | None = None,
-        weight: int | None = None,
-    ) -> None:
-        base_size = size if size is not None else (11.0 if "mono" in cls or "sub" in cls else 13.0)
-        attrs = [f'x="{x:.1f}"', f'y="{y:.1f}"', f'class="{cls}"', f'text-anchor="{anchor}"']
-        if fill:
-            attrs.append(f'fill="{fill}"')
-        if size is not None:
-            attrs.append(f'font-size="{size}"')
-        if weight is not None:
-            attrs.append(f'font-weight="{weight}"')
-        rendered, preserve_ws = format_rich_tspans(content, base_size)
-        if preserve_ws:
-            attrs.append('xml:space="preserve"')
-        self.add(f"<text {' '.join(attrs)}>{rendered}</text>")
 
     def chip(
         self,
@@ -468,7 +461,80 @@ class SvgBuilder:
                 lx, ly = label_pos
             self.shape_pill(lx, ly, label, accent=STREAM if (stream or dashed) else None)
 
-    def node_box(
+    def label(
+        self,
+        x: float,
+        y: float,
+        content: str,
+        max_w: float,
+        size: float = 11.3,
+        mono: bool = True,
+        fill: str = INK,
+        anchor: str = "start",
+        weight: int = 500,
+    ) -> None:
+        """Draw one line of text and fail loudly if it cannot fit in `max_w`."""
+        need = approx_text_width(content, size, mono=mono)
+        if need > max_w + 0.5:
+            raise ValueError(f"text needs {need:.0f}px but only {max_w:.0f}px: {content!r}")
+        family = "mono" if mono else "sans"
+        rendered, _ = format_rich_tspans(content, size)
+        self.add(
+            f'<text x="{x:.1f}" y="{y:.1f}" class="{family}" font-size="{size}" font-weight="{weight}" '
+            f'fill="{fill}" text-anchor="{anchor}" xml:space="preserve">{rendered}</text>'
+        )
+
+    def title_row(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        kind: str,
+        title: str,
+        badge: tuple[str, str] | None = None,
+        size: float = 14.0,
+    ) -> None:
+        ink = PALETTE[kind][2]
+        badge_w = 0.0
+        if badge is not None:
+            text, badge_kind = badge
+            badge_w = approx_text_width(text, 10.5, mono=True) + 16
+            self.chip_right(x + w - 8, y + 6, text, kind=badge_kind, mono=True, height=20, pad_x=8, font_size=10.5)
+        self.label(x + 12, y + 21, title, w - 24 - badge_w, size=size, mono=False, fill=ink, weight=700)
+
+    def io_band(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        tag: str,
+        lines: list[str],
+        kind: str,
+        stacked: bool = False,
+        size: float = 11.3,
+    ) -> float:
+        """Draw an `IN:` or `OUT:` band and return its height."""
+        _, stroke, _ = PALETTE[kind]
+        h = band_height(len(lines), stacked)
+        is_out = tag == "OUT:"
+        self.add(
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6" fill="#ffffff" '
+            f'stroke="{INK if is_out else stroke}" stroke-width="{1.25 if is_out else 1.0}" />'
+        )
+        tag_w = 38.0
+        self.add(
+            f'<rect x="{x + 5:.1f}" y="{y + 5:.1f}" width="{tag_w:.1f}" height="16" rx="4" '
+            f'fill="{INK if is_out else "#ffffff"}" stroke="{INK}" stroke-width="1.2" />'
+        )
+        self.label(x + 5 + tag_w / 2, y + 17, tag, tag_w, size=10.8, fill="#ffffff" if is_out else INK, anchor="middle", weight=700)
+        text_x = x + 8 if stacked else x + tag_w + 13
+        cursor = y + (36 if stacked else 17)
+        for line in lines:
+            self.label(text_x, cursor, line, x + w - 5 - text_x, size=size)
+            cursor += LINE_H
+        return h
+
+    def io_box(
         self,
         x: float,
         y: float,
@@ -476,44 +542,51 @@ class SvgBuilder:
         h: float,
         kind: str,
         title: str,
-        lines: list[tuple[str, bool]],
-        right_pill: tuple[str, str] | None = None,
-        rx: float = 10,
-        line_gap: float = 15.0,
-        mono_size: float = 10.6,
-        sub_size: float = 10.8,
-        title_size: float = 12.5,
+        ins: list[str],
+        outs: list[str],
+        body: list[str] | None = None,
+        badge: tuple[str, str] | None = None,
+        stacked: bool = False,
+        size: float = 11.3,
+        body_gap: float = 17.0,
+        center_body: bool = True,
     ) -> None:
-        """Draw a semantic Torch Canvas node card."""
-        self.card(x, y, w, h, kind=kind, rx=rx)
-        _, _, ink = PALETTE[kind]
-        if right_pill is not None:
-            pill_lbl, pill_kind = right_pill
-            self.text(x + 13, y + 22, title, cls="node-hdr", fill=ink, size=title_size)
-            self.chip_right(x + w - 11, y + 7.5, pill_lbl, kind=pill_kind, mono=True, height=20, pad_x=8, font_size=10)
-            avail_h = h - 38
-            total_body_h = (len(lines) - 1) * line_gap
-            y_cursor = y + 36 + max(0.0, (avail_h - total_body_h - 8) * 0.45)
-            for text_line, is_mono in lines:
-                cls = "node-mono" if is_mono else "node-sub"
-                self.text(x + 13, y_cursor, text_line, cls=cls, fill=ink, size=mono_size if is_mono else sub_size)
-                y_cursor += line_gap
-        else:
-            cx = x + w / 2.0
-            block_h = 15 + max(0, len(lines)) * line_gap
-            start_y = y + (h - block_h) / 2.0 + 11.5
-            self.text(cx, start_y, title, cls="node-hdr", fill=ink, anchor="middle", size=title_size)
-            for idx, (text_line, is_mono) in enumerate(lines, start=1):
-                cls = "node-mono" if is_mono else "node-sub"
-                self.text(
-                    cx,
-                    start_y + idx * line_gap,
-                    text_line,
-                    cls=cls,
-                    fill=ink,
-                    anchor="middle",
-                    size=mono_size if is_mono else sub_size,
-                )
+        """A module card: title, `IN:` band on top, equations, `OUT:` band at the bottom."""
+        self.card(x, y, w, h, kind=kind)
+        self.title_row(x, y, w, kind, title, badge)
+        pad = 8.0
+        in_y = y + 31
+        in_h = self.io_band(x + pad, in_y, w - 2 * pad, "IN:", ins, kind, stacked=stacked, size=size)
+        out_h = band_height(len(outs), stacked)
+        out_y = y + h - pad - out_h
+        self.io_band(x + pad, out_y, w - 2 * pad, "OUT:", outs, kind, stacked=stacked, size=size)
+        top = in_y + in_h
+        free = out_y - top
+        lines = body or []
+        need = len(lines) * body_gap
+        if need > free + 0.5:
+            raise ValueError(f"box {title!r} body needs {need:.0f}px but only {free:.0f}px")
+        cursor = top + ((free - need) / 2 if center_body else 4) + body_gap * 0.74
+        ink = PALETTE[kind][2]
+        for line in lines:
+            self.label(x + 14, cursor, line, w - 22, size=size, fill=ink)
+            cursor += body_gap
+
+    def layer(self, x: float, y: float, w: float, h: float, kind: str, text: str, size: float = 11.5) -> None:
+        self.card(x, y, w, h, kind=kind, rx=6, stroke_width=1.3, shadow=False)
+        self.label(x + w / 2, y + h / 2 + size * 0.36, text, w - 10, size=size, fill=PALETTE[kind][2], anchor="middle", weight=600)
+
+    def down(self, x: float, y0: float, y1: float, note: str | None = None, note_w: float = 130.0) -> None:
+        """Short in-stack arrow with its tensor shape written beside it."""
+        self.arrow([(x, y0), (x, y1)])
+        if note:
+            self.label(x + 10, (y0 + y1) / 2 + 3.6, note, note_w, size=10.8, fill=MUTED, weight=600)
+
+    def side_pill(self, cx: float, cy: float, label: str) -> None:
+        """A shape pill rotated to run along a vertical gutter arrow."""
+        self.add(f'<g transform="rotate(-90 {cx:.1f} {cy:.1f})">')
+        self.shape_pill(cx, cy, label, accent=STREAM)
+        self.add("</g>")
 
     def render(self) -> str:
         inner = "\n".join(self.parts)
@@ -525,352 +598,497 @@ class SvgBuilder:
         )
 
 
-def draw_header(svg: SvgBuilder, title: str, subtitle: str, chips: list[tuple[str, str]]) -> None:
-    svg.add(f'<rect x="0" y="0" width="{VIEWBOX_W}" height="72" fill="{HEADER_BG}" />')
-    svg.add(f'<line x1="0" y1="72" x2="{VIEWBOX_W}" y2="72" stroke="{BORDER_LINE}" stroke-width="1.4" />')
-    svg.text(44, 33, title, cls="title")
-    svg.text(44, 55, subtitle, cls="subtitle")
-
-    gap = 10.0
-    widths = [approx_text_width(lbl, 11.5, mono=False) + 24.0 for lbl, _ in chips]
-    cursor = VIEWBOX_W - 44.0 - sum(widths) - gap * (len(chips) - 1)
-    for (lbl, kind), w in zip(chips, widths):
-        svg.chip(cursor, 22, lbl, kind=kind, mono=False, height=28, pad_x=12, font_size=11.5)
-        cursor += w + gap
-
-
-def draw_rollout_shell(svg: SvgBuilder, subtitle_right: str) -> None:
-    """Draw the shared x36 Rollout Loop container with stacked repeat shadow."""
-    svg.card(50, 224, 1592, 720, kind="blk", rx=12, stroke_width=1.0, shadow=False)
-    svg.card(44, 218, 1592, 720, kind="blk", rx=12, stroke_width=1.6, shadow=True)
-
-    svg.add('<line x1="44" y1="258" x2="1636" y2="258" stroke="#d5cef2" stroke-width="1.2" />')
-    svg.chip(64, 226, "×36", kind="blk", mono=True, height=24, pad_x=10, font_size=11.5, solid=True)
-    svg.text(122, 243, "Rollout Loop  (t = 1..36)", cls="sec-hdr", fill="#3b3275", size=14.5)
-    svg.text(1616, 243, subtitle_right, cls="node-sub", fill="#564ba3", anchor="end", size=11.5)
+# Shared band geometry: both diagrams use the same y positions for 1:1 comparison.
+OUTER_X, OUTER_W = 24.0, VIEWBOX_W - 48.0
+INNER_X, INNER_R = 64.0, VIEWBOX_W - 76.0
+INNER_W = INNER_R - INNER_X
+HEADER_H = 110.0
+INPUT_Y, INPUT_H = 146.0, 150.0
+LOOP_Y, LOOP_END = 336.0, 1884.0
+GATE_Y, GATE_H = 386.0, 120.0
+PLAYER_Y, PLAYER_H = 538.0, 120.0
+STAGE_Y, STAGE_END = 712.0, 1664.0
+ACC_Y, ACC_H = 1718.0, 152.0
+TERM_Y, TERM_H = 1928.0, 196.0
+ACT_Y, ACT_H = 2164.0, 92.0
+LEGEND_Y, LEGEND_H = 2272.0, 54.0
 
 
-def draw_shared_cost_accumulator(svg: SvgBuilder) -> None:
-    """Draw the identical Shared Cost Accumulator across both planners (x=68..1560)."""
-    svg.card(68, 782, 1492, 132, kind="proj", rx=10, stroke_width=1.5)
-    _, _, ink = PALETTE["proj"]
-    svg.text(86, 807, "Shared Cost Accumulator  (Identical Per-Frame Scoring)", cls="sec-hdr", fill=ink, size=13.5)
-    svg.chip_right(1542, 790, "[9] running cost", kind="proj", mono=True, height=22, pad_x=9, font_size=10.5)
-
-    svg.node_box(
-        86, 824, 300, 72, kind="panel",
-        title="Hit Termination",
-        lines=[("cost += 5000 − 50 t  (break)", True), ("ttc ← t,  min_gap ← 0", True)],
-    )
-    svg.arrow([(386, 860), (434, 860)])
-    svg.node_box(
-        434, 824, 370, 72, kind="panel",
-        title="Proximity Cost",
-        lines=[("cost += 12 / (gap + 1)²", True), ("min AABB gap (enemies + lethal rects)", False)],
-    )
-    svg.arrow([(804, 860), (852, 860)])
-    svg.node_box(
-        852, 824, 290, 72, kind="panel",
-        title="Wall Margin Penalty",
-        lines=[("cost += 0.05 · wall(p)", True), ("8 px border margin around [0, 128]", False)],
-    )
-    svg.arrow([(1142, 860), (1222, 860)], label="step", label_pos=(1182, 860))
-    svg.node_box(
-        1222, 824, 320, 72, kind="proj",
-        title="Accumulate Rollout State",
-        lines=[("cost[a] += step_cost   [9]", True), ("min_gap[a] = min(min_gap[a], gap)", True)],
-    )
-
-    # Loopback arrow centered cleanly in right gutter (x=1598, pill centered at x=1598).
-    svg.arrow(
-        [(1542, 860), (1598, 860), (1598, 296), (1564, 296)],
-        label="t → t+1",
-        label_pos=(1598, 580),
-        dashed=True,
-    )
+def mid(a: float, b: float) -> float:
+    return (a + b) / 2.0
 
 
-def draw_shared_terminal_and_argmin(svg: SvgBuilder, benchmark_text: str) -> None:
-    """Draw identical connectors, Terminal Cost, and Argmin Action Selection."""
-    svg.arrow([(340, 938), (340, 994)], label="p_{T} [9, 2], min_gap [9]", label_pos=(340, 966), stream=True)
-    svg.arrow([(780, 938), (780, 994)], label="running cost [9]", label_pos=(780, 966), stream=True)
-
-    # Terminal Cost card (x=44, y=994, w=990, h=172).
-    svg.card(44, 994, 990, 172, kind="proj", rx=10, stroke_width=1.5)
-    _, _, ink = PALETTE["proj"]
-    svg.text(64, 1020, "Terminal Cost  (t = T, Identical)", cls="sec-hdr", fill=ink, size=14)
-    svg.chip_right(1014, 1003, "scalar total per action [9]", kind="proj", mono=True, height=22, pad_x=10, font_size=10.5)
-
-    svg.node_box(
-        64, 1040, 304, 106, kind="panel",
-        title="Goal Center Pull",
-        lines=[("0.3 · ‖p_{T} − (64, 64)‖_{2}", True), ("encourages central positioning", False)],
-        line_gap=16.0,
-    )
-    svg.node_box(
-        387, 1040, 304, 106, kind="panel",
-        title="Clearance Barrier",
-        lines=[("8 · exp(−min_gap / 3)", True), ("penalizes narrowest gap in rollout", False)],
-        line_gap=16.0,
-    )
-    svg.node_box(
-        710, 1040, 304, 106, kind="panel",
-        title="Neutral Tie-Break",
-        lines=[("+ 0.25 · 𝟙[action = Neutral]", True), ("prevents stationary hesitation", False)],
-        line_gap=16.0,
-    )
-
-    svg.arrow([(1034, 1080), (1154, 1080)], label="[9] action costs", label_pos=(1094, 1080), stream=True)
-
-    # Action Selection card (x=1154, y=994, w=482, h=172).
-    svg.card(1154, 994, 482, 172, kind="panel_blk", rx=10, stroke_width=1.6)
-    svg.text(1174, 1020, "Action Selection", cls="sec-hdr", fill=INK, size=14)
-    svg.chip_right(1616, 1003, "a* ∈ {0..8}", kind="blk", mono=True, height=22, pad_x=10, font_size=10.5, solid=True)
-
-    svg.node_box(
-        1174, 1040, 442, 58, kind="proj",
-        title="argmin_{a ∈ Action::ALL} cost[a]",
-        lines=[("selects lowest-cost steering direction a*", False)],
-    )
-
-    svg.card(1174, 1108, 442, 40, kind="lin", rx=8, stroke_width=1.3, shadow=False)
-    svg.text(1395, 1133, benchmark_text, cls="node-mono", fill="#2d6a43", anchor="middle", size=11.5, weight=600)
-
-
-def draw_legend_footer(svg: SvgBuilder) -> None:
-    svg.card(44, 1196, 1592, 52, kind="panel", rx=10, stroke_width=1.2, shadow=False)
-    svg.text(64, 1226, "Torch Canvas Legend:", cls="node-hdr", fill=MUTED, size=12)
-
-    items = [
-        ("Rollout Container", "blk"),
-        ("Linear Layer", "lin"),
-        ("Tabulated / Empirical", "conv"),
-        ("Exact Engine / Kinematics", "norm"),
-        ("Activation / Autograd / Oracle", "act"),
-        ("Cost / Argmin", "proj"),
-        ("Tensor Op", "func"),
-    ]
-    cx = 224.0
-    for label, kind in items:
-        fill, stroke, _ = PALETTE[kind]
-        svg.add(
-            f'<rect x="{cx:.1f}" y="1212" width="18" height="18" rx="5" '
-            f'fill="{fill}" stroke="{stroke}" stroke-width="1.4" />'
-        )
-        svg.text(cx + 25, 1225, label, cls="node-sub", fill=INK, size=11.5)
-        cx += 25 + approx_text_width(label, 11.5) + 26
-
-
-def build_specialist_hnn_svg(summary: ModelSummary) -> str:
+def start_svg() -> SvgBuilder:
     svg = SvgBuilder()
     svg.defs()
     svg.style_block()
     svg.background()
+    return svg
 
+
+def draw_header(svg: SvgBuilder, title: str, subtitle: str, chips: list[tuple[str, str]]) -> None:
+    svg.add(f'<rect x="0" y="0" width="{VIEWBOX_W}" height="{HEADER_H}" fill="{HEADER_BG}" />')
+    svg.add(f'<line x1="0" y1="{HEADER_H}" x2="{VIEWBOX_W}" y2="{HEADER_H}" stroke="{BORDER_LINE}" stroke-width="1.4" />')
+    svg.label(32, 48, title, 600, size=28, mono=False, weight=700)
+    svg.label(32, 86, subtitle, VIEWBOX_W - 64, size=14.5, mono=False, fill=MUTED, weight=400)
+    gap = 10.0
+    widths = [approx_text_width(lbl, 12) + 24.0 for lbl, _ in chips]
+    cursor = VIEWBOX_W - 32.0 - sum(widths) - gap * (len(chips) - 1)
+    for (lbl, kind), w in zip(chips, widths):
+        svg.chip(cursor, 23, lbl, kind=kind, height=30, pad_x=12, font_size=12)
+        cursor += w + gap
+    svg.label(32, INPUT_Y - 12, "INPUTS  (t = 0)", 300, size=12.5, mono=False, fill=MUTED, weight=700)
+
+
+def draw_input_card(
+    svg: SvgBuilder,
+    x: float,
+    w: float,
+    kind: str,
+    title: str,
+    outs: list[str],
+    badge: tuple[str, str] | None = None,
+    size: float = 11.0,
+) -> None:
+    svg.card(x, INPUT_Y, w, INPUT_H, kind=kind)
+    svg.title_row(x, INPUT_Y, w, kind, title, badge)
+    svg.io_band(x + 8, INPUT_Y + 31, w - 16, "OUT:", outs, kind, stacked=True, size=size)
+
+
+def draw_rollout_shell(svg: SvgBuilder, subtitle_right: str) -> None:
+    """The shared x36 Rollout Loop container with a stacked repeat shadow."""
+    h = LOOP_END - LOOP_Y
+    svg.card(OUTER_X + 6, LOOP_Y + 6, OUTER_W, h, kind="blk", rx=12, stroke_width=1.0, shadow=False)
+    svg.card(OUTER_X, LOOP_Y, OUTER_W, h, kind="blk", rx=12, stroke_width=1.6)
+    svg.add(f'<line x1="{OUTER_X}" y1="{LOOP_Y + 39}" x2="{OUTER_X + OUTER_W}" y2="{LOOP_Y + 39}" stroke="#d5cef2" stroke-width="1.2" />')
+    svg.chip(40, LOOP_Y + 8, "×36", kind="blk", mono=True, height=24, pad_x=10, font_size=12, solid=True)
+    svg.label(100, LOOP_Y + 26, "Rollout Loop  (t = 1..36)  ·  9 independent actions", 520, size=15, mono=False, fill="#3b3275", weight=700)
+    # Kept left of the input arrows, which end on the loop's top edge.
+    svg.label(VIEWBOX_W - 40, LOOP_Y + 25, subtitle_right, 600, size=12, mono=False, fill="#564ba3", anchor="end", weight=500)
+
+
+def draw_accumulator(svg: SvgBuilder, ins: list[str], carry: str) -> None:
+    """Per-frame scoring: the same formula and I/O style in both planners."""
+    svg.io_box(
+        INNER_X, ACC_Y, INNER_W, ACC_H, "proj",
+        "Shared Per-Frame Cost Accumulator  (identical scoring formula)",
+        ins=ins,
+        body=[
+            "gap = min AABB clearance(player, enemies and lethal rects);     min_gap = min(min_gap, gap)",
+            "cost += 12 / (gap + 1)² + 0.05·wall(p_{t+1}) + spawn_cost      (wall: depth into the 8 px border)",
+        ],
+        outs=[carry],
+        badge=("per action, per frame", "proj"),
+        size=12.0,
+    )
+    # Carry-over arrow in the right gutter.
+    gx = VIEWBOX_W - 48.0
+    ya, yb = ACC_Y + ACC_H / 2, GATE_Y + GATE_H / 2
+    svg.arrow([(INNER_R, ya), (gx, ya), (gx, yb), (INNER_R, yb)], dashed=True)
+    svg.side_pill(gx, STAGE_Y + 444, "carry state  t → t+1")
+
+
+def draw_terminal_and_argmin(svg: SvgBuilder, benchmark_text: str) -> None:
+    """Identical Terminal Cost, Action Selection and benchmark badge."""
+    term_x = [150.0, 546.0, 942.0]
+    term_w = 378.0
+    sum_y = TERM_Y + 152
+    svg.card(OUTER_X, TERM_Y, OUTER_W, TERM_H, kind="proj")
+    ink = PALETTE["proj"][2]
+    svg.label(110, TERM_Y + 22, "Terminal Cost  (t = T)", 215, size=14.5, mono=False, fill=ink, weight=700)
+    svg.label(366, TERM_Y + 22, "three independent terms", 340, size=12.5, mono=False, fill=ink, weight=400)
+
+    terms = [
+        ("Center Pull", ["p_{T} [2]  (last position)"], ["0.3·‖p_{T} − (64, 64)‖_{2}  [1]"], "p_{T} [2]"),
+        ("Clearance Barrier", ["min_gap [1]  (0 after a hit)"], ["8·exp(−min_gap / 3)  [1]"], "min_gap [1]"),
+        ("Neutral Tie-Break", ["action a  (this rollout)"], ["+0.25·𝟙[a = Neutral]  [1]"], "action a"),
+    ]
+    for x, (title, ins, outs, edge) in zip(term_x, terms):
+        svg.io_box(x, TERM_Y + 32, term_w, 100, "panel_proj", title, ins=ins, outs=outs)
+        cx = x + term_w / 2
+        svg.arrow([(cx, LOOP_END), (cx, TERM_Y + 32)], label=edge, label_pos=(cx, mid(LOOP_END, TERM_Y)), stream=True)
+        svg.arrow([(cx, TERM_Y + 132), (cx, sum_y)])
+
+    svg.arrow([(88, LOOP_END), (88, sum_y)], stream=True)
+    svg.shape_pill(88, mid(LOOP_END, TERM_Y), "running cost", accent=STREAM)
+    svg.io_band(40, sum_y, VIEWBOX_W - 80, "OUT:", [
+        "cost[a] = running cost + center pull + clearance barrier + neutral tie-break      → costs [9], one per action",
+    ], "proj", size=12.0)
+
+    arrow_x = VIEWBOX_W / 2
+    svg.arrow([(arrow_x, TERM_Y + TERM_H), (arrow_x, ACT_Y)], label="costs [9]", label_pos=(arrow_x, mid(TERM_Y + TERM_H, ACT_Y)), stream=True)
+
+    svg.card(OUTER_X, ACT_Y, OUTER_W, ACT_H, kind="panel_blk", stroke_width=1.8)
+    svg.label(40, ACT_Y + 24, "Action Selection  (argmin)", 400, size=14.5, mono=False, weight=700)
+    row = ACT_Y + 42
+    svg.io_band(40, row + 4, 190, "IN:", ["costs [9]"], "panel_blk", size=12.0)
+    svg.arrow([(230, row + 17), (252, row + 17)])
+    svg.layer(252, row - 1, 360, 36, "proj", "a* = argmin_{a} cost[a]   (a ∈ Action::ALL)", size=12.0)
+    svg.arrow([(612, row + 17), (634, row + 17)])
+    svg.io_band(634, row + 4, 250, "OUT:", ["a* ∈ {0..8}  [1]"], "panel_blk", size=12.0)
+    svg.card(906, ACT_Y + 14, 414, 64, kind="lin", rx=8, stroke_width=1.5, shadow=False)
+    svg.label(1113, ACT_Y + 33, "Benchmark", 380, size=12, mono=False, fill="#2d6a43", anchor="middle", weight=700)
+    svg.label(1113, ACT_Y + 59, benchmark_text, 400, size=13, fill="#2d6a43", anchor="middle", weight=700)
+
+
+def draw_legend_footer(svg: SvgBuilder) -> None:
+    svg.card(OUTER_X, LEGEND_Y, OUTER_W, LEGEND_H, kind="panel", stroke_width=1.2, shadow=False)
+    items = [
+        ("Rollout", "blk"),
+        ("Linear layer", "lin"),
+        ("Tabulated / empirical", "conv"),
+        ("Exact engine / kinematics", "norm"),
+        ("Activation / autograd / oracle", "act"),
+        ("Cost / argmin", "proj"),
+        ("Tensor op", "func"),
+    ]
+    cx = 44.0
+    for text, kind in items:
+        fill, stroke, _ = PALETTE[kind]
+        svg.add(
+            f'<rect x="{cx:.1f}" y="{LEGEND_Y + 18:.1f}" width="18" height="18" rx="5" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="1.4" />'
+        )
+        svg.label(cx + 24, LEGEND_Y + 32, text, 220, size=12, mono=False, weight=400)
+        cx += 24 + approx_text_width(text, 12) + 22
+    svg.arrow([(cx, LEGEND_Y + 27), (cx + 38, LEGEND_Y + 27)], dashed=True)
+    svg.label(cx + 46, LEGEND_Y + 32, "state carried", 120, size=12, mono=False, weight=400)
+
+
+def draw_force_network(svg: SvgBuilder, s: ModelSummary) -> None:
+    """Port-Hamiltonian force block: potential MLP beside the two scalar laws."""
+    y = STAGE_Y
+    svg.card(64, y, 748, 398, kind="panel_lin")
+    svg.title_row(64, y, 748, "panel_lin", "Port-Hamiltonian Force Network  (Physics)", (f"{s.physics_params:,} trainable params", "lin"), size=14.5)
+
+    # Potential MLP, strictly top to bottom.
+    x, w, top = 76.0, 316.0, y + 30
+    cx = x + 100
+    svg.card(x, top, w, 360, kind="panel_lin", rx=8)
+    svg.title_row(x, top, w, "panel_lin", "Potential MLP", (f"{s.physics_params - 1:,} params", "lin"), size=13)
+    svg.io_band(x + 8, top + 28, w - 16, "IN:", ["Δq = (q_{e} − p_{t+1}) / 64   [N, 2]", "one_hot(kind)            [N, 5]"], "panel_lin", size=11.0)
+    svg.down(cx, top + 70, top + 84)
+    svg.layer(x + 16, top + 84, w - 32, 22, "func", "concat → [N, 7]")
+    svg.down(cx, top + 106, top + 120)
+    svg.layer(x + 16, top + 120, 206, 26, "lin", "Linear(7 → 64) · 512")
+    svg.layer(x + 226, top + 120, 74, 26, "act", "Tanh")
+    svg.down(cx, top + 146, top + 162, "[N, 64]")
+    svg.layer(x + 16, top + 162, 206, 26, "lin", "Linear(64 → 64) · 4,160")
+    svg.layer(x + 226, top + 162, 74, 26, "act", "Tanh")
+    svg.down(cx, top + 188, top + 204, "[N, 64]")
+    svg.layer(x + 16, top + 204, w - 32, 26, "lin", "Linear(64 → 1) · 65")
+    svg.down(cx, top + 230, top + 246, "energy U(q) [N, 1]", 190)
+    svg.card(x + 16, top + 246, w - 32, 76, kind="act", rx=6, stroke_width=1.3, shadow=False)
+    ink = PALETTE["act"][2]
+    for dy, text, weight in (
+        (17, "−∇_{q} U(q)", 700),
+        (34, "train: autograd", 500),
+        (50, "inference: 529×529 grid, 0.5 px", 500),
+        (66, "bilinear lookup table (LUT)", 500),
+    ):
+        svg.label(x + w / 2, top + 246 + dy, text, w - 40, size=11.3, fill=ink, anchor="middle", weight=weight)
+    svg.io_band(x + 8, top + 328, w - 16, "OUT:", ["force f = (fx, fy)  [N, 2]"], "panel_lin", size=11.0)
+
+    svg.io_box(
+        402, top, 176, 360, "act", "Dissipation",
+        ins=["raw_γ  [1]", "(learned)"],
+        body=[
+            "1 learned param",
+            "",
+            "Γ = softplus(raw_γ)",
+            f"  = {s.gamma:.5f}",
+            "",
+            f"1 − Γ = {s.one_minus_gamma:.5f}",
+            "",
+            "velocity kept",
+            "per frame",
+        ],
+        outs=["Γ  [1]"],
+        stacked=True,
+        size=11.0,
+    )
+    svg.io_box(
+        588, top, 212, 360, "conv", "Kamikaze Laws",
+        ins=["q_{e}, p_{t+1}   [N, 2]", "rate [N], global_rate"],
+        body=[
+            "empirical, kind = 1 only",
+            "",
+            f"if ‖q_{{e}} − p‖ ≤ {s.kamikaze_radius:.0f} px:",
+            f" rate −= {s.kamikaze_rate_step:.6f}·global",
+            "else rate += same step,",
+            " capped at global_rate",
+            "",
+            "force override (not U):",
+            f" f = −{s.kamikaze_accel:.6f}·sign(Δq)",
+        ],
+        outs=["rate            [N]", "f (kind = 1)    [N, 2]"],
+        stacked=True,
+        size=10.5,
+    )
+
+
+def draw_event_layer(svg: SvgBuilder, s: ModelSummary, y: float) -> None:
+    h = STAGE_END - y
+    svg.card(64, y, 748, h, kind="panel_conv")
+    svg.title_row(64, y, 748, "panel_conv", "Learned Event Layer  (apply_events)", ("two independent sub-branches", "conv"), size=14.5)
+
+    x, w, top = 76.0, 360.0, y + 30
+    cx = x + 110
+    svg.card(x, top, w, h - 38, kind="panel_lin", rx=8)
+    svg.title_row(x, top, w, "panel_lin", "Pair-Collision MLP", (f"{s.collision_params:,} params", "lin"), size=13)
+    svg.io_band(x + 8, top + 28, w - 16, "IN:", [
+        f"close pairs (d ≤ {s.collision_near:.0f} px)  [P, 10]",
+        "ox_0,oy_0,min_0, ox_1,oy_1,min_1,",
+        "size_a/4, size_b/4, kind_a, kind_b",
+    ], "panel_lin", size=11.0)
+    svg.down(cx, top + 86, top + 101)
+    svg.layer(x + 16, top + 101, 244, 25, "lin", "Linear(10 → 32) · 352")
+    svg.layer(x + 264, top + 101, 80, 25, "act", "Tanh")
+    svg.down(cx, top + 126, top + 142, "[P, 32]")
+    svg.layer(x + 16, top + 142, 244, 25, "lin", "Linear(32 → 32) · 1,056")
+    svg.layer(x + 264, top + 142, 80, 25, "act", "Tanh")
+    svg.down(cx, top + 167, top + 183, "[P, 32]")
+    svg.layer(x + 16, top + 183, 190, 25, "lin", "Linear(32 → 1) · 33")
+    svg.layer(x + 210, top + 183, 134, 25, "act", "σ(logit) > 0.3")
+    svg.down(cx, top + 208, top + 224, "p_coll [P, 1]")
+    svg.io_band(x + 8, top + 224, w - 16, "OUT:", ["p_coll > 0.3 → dying flags", "pair held 1 frame, then removed"], "panel_lin", size=11.0)
+
+    svg.io_box(
+        448, top, 352, h - 38, "conv", "Blast Growth + Dying Resolution",
+        ins=["blasts (size, growing)  [B]", "dying enemies, kind  [N]"],
+        body=[
+            "empirical law, fixed blast centre",
+            "",
+            f"grow {s.blast_start:.0f} → {s.blast_peak:.0f} px  (+{s.blast_rate:.0f} px/frame)",
+            f"then shrink −{s.blast_rate:.0f} px/frame",
+            "remove blast at size ≤ 0",
+            "",
+            "remove previously dying enemies",
+            "dead kamikaze (kind = 1) → new blast",
+        ],
+        outs=["updated blasts and", "live enemies_{t+1}  [N′]"],
+        size=11.0,
+        body_gap=16.0,
+    )
+
+
+def draw_rect_law(svg: SvgBuilder, s: ModelSummary) -> None:
+    x, w = 824.0, 248.0
+    h = STAGE_END - STAGE_Y
+    svg.card(x, STAGE_Y, w, h, kind="panel_conv")
+    svg.title_row(x, STAGE_Y, w, "panel_conv", "Pattern Rect Evolution", size=14)
+    svg.label(x + 12, STAGE_Y + 39, "empirical RectLaw · no PRNG", w - 20, size=11, mono=False, fill=PALETTE["conv"][2])
+    svg.io_band(x + 8, STAGE_Y + 50, w - 16, "IN:", [
+        "rects_{t}  [R], each:",
+        "x, y, w, h, vx, vy, vw, vh,",
+        "progress, trend, moving",
+    ], "conv", stacked=True, size=11.0)
+
+    steps = [
+        ["1. narrow movers (24×64,", "   64×24): long-side v", f"   steers box to {s.narrow_target:.0f}"],
+        ["2. (x, y) += (vx, vy)", "   (w, h) += (vw, vh)", "   w, h ≥ 0"],
+        ["3. progress +=", f"     trend·{s.rect_sh_step:.5f}", f"   clamp [0, {s.rect_lethal_at:.1f}]"],
+        ["4. lethal if moving or", f"   progress ≥ {s.rect_lethal_at:.1f}", "   (warning → hazard)"],
+        ["5. static rect turns", "   lethal: overlapping", "   non-blast enemies", "   are marked dying"],
+    ]
+    outs = ["rects_{t+1}        [R, 6]", "lethal_mask        [R]", "dying marks → enemies_{t+1}"]
+    out_y = STAGE_END - 8 - band_height(len(outs), True)
+    cursor = STAGE_Y + 160
+    boxes = sum(20 + len(lines) * LINE_H for lines in steps)
+    step_gap = (out_y - 34 - cursor - boxes) / (len(steps) - 1)
+    if step_gap < 18:
+        raise ValueError("rect law steps overlap the OUT band")
+    for index, lines in enumerate(steps):
+        box_h = 20 + len(lines) * LINE_H
+        svg.card(x + 10, cursor, w - 20, box_h, kind="conv", rx=6, stroke_width=1.3, shadow=False)
+        for row, line in enumerate(lines):
+            svg.label(x + 20, cursor + 23 + row * LINE_H, line, w - 34, size=11.0, fill=PALETTE["conv"][2])
+        cursor += box_h
+        if index < len(steps) - 1:
+            svg.down(x + w / 2, cursor, cursor + step_gap)
+            cursor += step_gap
+    svg.down(x + w / 2, cursor, out_y)
+    svg.io_band(x + 8, out_y, w - 16, "OUT:", outs, "conv", stacked=True, size=11.0)
+
+
+def draw_spawn_law(svg: SvgBuilder, s: ModelSummary) -> None:
+    x, w = 1084.0, INNER_R - 1084.0
+    h = STAGE_END - STAGE_Y
+    ink = PALETTE["conv"][2]
+    svg.card(x, STAGE_Y, w, h, kind="panel_conv")
+    svg.title_row(x, STAGE_Y, w, "panel_conv", "Spawn Risk Law", size=14)
+    svg.label(x + 12, STAGE_Y + 39, "empirical · no PRNG", w - 20, size=11, mono=False, fill=ink)
+    svg.io_band(x + 8, STAGE_Y + 50, w - 16, "IN:", [
+        "p_{t+1}          [2]",
+        "frame t          [1]",
+        "rect_count (t=0) [1]",
+        f"{s.spawn_points} learned zones",
+    ], "conv", stacked=True, size=11.0)
+
+    # Mini map drawn from the learned zone centres: 1 viewBox unit = 1 game pixel.
+    map_y = STAGE_Y + 168
+    side = 168.0
+    ox, oy = x + (w - side) / 2 + 20, map_y + 20
+    svg.card(x + (w - side) / 2, map_y, side, side, kind="func", rx=6, stroke_width=1.2, shadow=False)
+    svg.add(f'<rect x="{ox:.1f}" y="{oy:.1f}" width="128" height="128" fill="#ffffff" stroke="{EDGE}" stroke-width="1.4" />')
+    svg.add(f'<rect x="{ox + 2:.1f}" y="{oy + 2:.1f}" width="123" height="123" fill="none" stroke="{STREAM}" stroke-width="1" stroke-dasharray="4 3" />')
+    for px, py in s.spawn_xy:
+        svg.add(f'<circle cx="{ox + px:.1f}" cy="{oy + py:.1f}" r="{s.spawn_radius:.1f}" fill="#7bbcc6" fill-opacity="0.4" stroke="{ink}" stroke-width="1.2" />')
+    svg.label(ox + 64, oy + 60, "arena", 100, size=11, fill=MUTED, anchor="middle")
+    svg.label(ox + 64, oy + 76, "128 × 128", 100, size=11, fill=MUTED, anchor="middle")
+    svg.label(x + w / 2, map_y + side + 17, f"{s.spawn_points} zones, r = {s.spawn_radius:.0f} px", w - 16, size=11, fill=ink, anchor="middle", weight=600)
+
+    steps = [
+        ["for each zone k with", f"‖p_{{t+1}} − z_{{k}}‖ < {s.spawn_radius:.0f}:"],
+        ["rate_{k} = default_{k}", " + by_rects_{k}[count]"],
+        ["spawn_cost +=", " rate_{k}·(5000 − 50t)"],
+    ]
+    svg.label(x + w / 2, map_y + side + 32, "dashed: player range", w - 16, size=11, fill=MUTED, anchor="middle")
+    cursor = map_y + side + 48
+    for index, lines in enumerate(steps):
+        box_h = 20 + len(lines) * LINE_H
+        svg.card(x + 8, cursor, w - 16, box_h, kind="conv", rx=6, stroke_width=1.3, shadow=False)
+        for row, line in enumerate(lines):
+            svg.label(x + 16, cursor + 23 + row * LINE_H, line, w - 28, size=11.0, fill=ink)
+        cursor += box_h
+        if index < len(steps) - 1:
+            svg.down(x + w / 2, cursor, cursor + 44)
+            cursor += 44
+
+    for row, line in enumerate(["Stands in for future", "births. No PRNG birth", "is ever simulated."]):
+        svg.label(x + w / 2, cursor + 44 + row * 16, line, w - 16, size=11.2, mono=False, fill=MUTED, anchor="middle")
+    outs = ["spawn_cost       [1]"]
+    out_y = STAGE_END - 8 - band_height(len(outs), True)
+    if cursor + 88 > out_y:
+        raise ValueError("spawn law steps overlap the OUT band")
+    svg.io_band(x + 8, out_y, w - 16, "OUT:", outs, "conv", stacked=True, size=11.0)
+
+
+def build_specialist_hnn_svg(s: ModelSummary) -> str:
+    svg = start_svg()
     draw_header(
         svg,
         title="SpecialistHNNPlanner",
-        subtitle="Port-Hamiltonian learned enemy world model + empirical event laws (no engine cloning, no PRNG)",
+        subtitle="Port-Hamiltonian learned enemy world model + empirical event laws  (no engine cloning, no PRNG)",
         chips=[
-            (f"{summary.physics_params:,} physics + {summary.collision_params:,} collision MLP params", "lin"),
+            (f"{s.physics_params:,} physics + {s.collision_params:,} collision MLP params", "lin"),
             ("Horizon T = 36", "blk"),
             ("No PRNG / learned world model", "conv"),
         ],
     )
 
-    # Row 1: Inputs at t = 0 (y=90..168).
-    svg.node_box(
-        44, 90, 456, 78, kind="panel",
-        title="Enemies (t = 0)",
-        lines=[("(x, y, vx, vy, size, kind, rate)", True), ("tracked positions, raw velocities & clock rates", False)],
-        right_pill=("[N, 7]", "conv"),
-    )
-    svg.node_box(
-        518, 90, 324, 78, kind="panel",
-        title="Player (t = 0)",
-        lines=[("(px, py, pvx, pvy)", True), ("current state in [2, 125]²", False)],
-        right_pill=("[4]", "norm"),
-    )
-    svg.node_box(
-        860, 90, 332, 78, kind="panel",
-        title="Active Rects (t = 0)",
-        lines=[("(x, y, w, h, progress, moving)", True), ("inferred box velocity from 1-frame diff", False)],
-        right_pill=("[R, 6]", "conv"),
-    )
-    svg.node_box(
-        1220, 90, 416, 78, kind="panel_blk",
-        title="Candidate Actions",
-        lines=[("Action::ALL  (Neutral + 8 directions)", True), ("rolled out independently for T = 36 frames", False)],
-        right_pill=("[9, 2]", "blk"),
-    )
+    card_w = (OUTER_W - 3 * 12) / 4
+    xs = [OUTER_X + i * (card_w + 12) for i in range(4)]
+    draw_input_card(svg, xs[0], card_w, "norm", "Player State (t=0)", [
+        "p_{0} = (px, py)        [2]",
+        "v_{0} = (pvx, pvy)      [2]",
+        "size                [1]",
+    ])
+    draw_input_card(svg, xs[1], card_w, "panel_blk", "Candidate Actions", [
+        "Action::ALL = Neutral + 8 dirs",
+        "a = (dx, dy) ∈ {−1,0,1}²  [9, 2]",
+        "9 independent rollouts",
+    ])
+    draw_input_card(svg, xs[2], card_w, "panel_conv", "Enemy State (t=0)", [
+        "[N] q=(x,y), v=(vx,vy), size, rate",
+        "kind ∈ {0 normal, 1 kamikaze}",
+        "blast, moves, growing, inside, dying",
+        "global_rate, speed  [1]",
+        "difficulty ∈ {1,2,3} · no pickups",
+    ], size=10.8)
+    draw_input_card(svg, xs[3], card_w, "panel_conv", "Active Rects (t=0)", [
+        "[R] x, y, w, h, progress, moving",
+        "from RectSnapshot",
+        "+ 1-frame diff → vx, vy, vw, vh",
+        "  and progress trend",
+    ])
+    for x, text in zip(xs, ["p_{0}, v_{0}, size", "a [9, 2]", "enemies_{0} [N]", "rects_{0} [R]"]):
+        cx = x + card_w / 2
+        svg.arrow([(cx, INPUT_Y + INPUT_H), (cx, LOOP_Y)], label=text, label_pos=(cx, mid(INPUT_Y + INPUT_H, LOOP_Y)), stream=True)
 
-    # Row 1 -> Rollout Loop connectors (y=168..218).
-    svg.arrow([(272, 168), (272, 218)], label="[N, 7]", label_pos=(272, 193))
-    svg.arrow([(680, 168), (680, 218)], label="[4]", label_pos=(680, 193))
-    svg.arrow([(1026, 168), (1026, 218)], label="[R, 6]", label_pos=(1026, 193))
-    svg.arrow([(1428, 168), (1428, 218)], label="[9, 2]", label_pos=(1428, 193), stream=True)
+    draw_rollout_shell(svg, "learned dynamics + empirical event laws")
 
-    # Row 2: x36 Rollout Loop shell.
-    draw_rollout_shell(
-        svg,
-        subtitle_right="Evaluated across 9 candidate actions  |  learned dynamics + empirical event laws",
+    svg.io_box(
+        INNER_X, GATE_Y, INNER_W, GATE_H, "proj", "Gate 1 · Pre-Move Hit Check",
+        ins=["p_{t} [2],  size [1],  enemies_{t} incl. blasts [N],  lethal rects_{t} [R]"],
+        body=["on hit:  cost += 5000 − 50t,   min_gap ← 0,   break  → Terminal Cost"],
+        outs=["hit ∈ {bool}   (player box overlaps any enemy, blast or lethal rect)"],
+        badge=("checked before any motion", "proj"),
+        size=12.0,
     )
-
-    # Left Upper Block: Port-Hamiltonian Force Block (Physics) (x=68..862, w=794, y=272..748).
-    svg.card(68, 272, 794, 476, kind="panel_lin", rx=10, stroke_width=1.5)
-    svg.text(86, 297, "Port-Hamiltonian Force Block  (Physics)", cls="sec-hdr", fill="#2d6a43", size=13.5)
-    svg.chip_right(844, 280, f"{summary.physics_params:,} trainable params", kind="lin", mono=True, height=22, pad_x=9, font_size=10.5)
-
-    # Row P1 (y=320..374): Relative offset + one_hot -> cat.
-    svg.node_box(
-        86, 320, 218, 54, kind="func",
-        title="Relative Offset",
-        lines=[("(q_{e} − q_{p}) / 64", True)],
-    )
-    svg.arrow([(304, 347), (374, 347)], label="[N, 2]", label_pos=(339, 347))
-    svg.node_box(
-        374, 320, 128, 54, kind="func",
-        title="cat",
-        lines=[("dim = 1", True)],
-    )
-    svg.arrow([(572, 347), (502, 347)], label="[N, 5]", label_pos=(537, 347))
-    svg.node_box(
-        572, 320, 272, 54, kind="func",
-        title="one_hot(kind, 5)",
-        lines=[("normal / kamikaze / bomb / bonus", False)],
+    cx = VIEWBOX_W / 2
+    svg.arrow([(cx, GATE_Y + GATE_H), (cx, PLAYER_Y)], label="hit = false", label_pos=(cx + 58, mid(GATE_Y + GATE_H, PLAYER_Y)))
+    svg.io_box(
+        INNER_X, PLAYER_Y, INNER_W, PLAYER_H, "norm", "Stage A · Player Kinematics",
+        ins=["p_{t} [2],  v_{p} [2],  a [2]"],
+        body=["v_{t+1} = 0.8·v_{p} + 0.5·a            p_{t+1} = clamp(p_{t} + v_{t+1}, [2, 125])"],
+        outs=["p_{t+1} [2],  v_{t+1} [2]"],
+        badge=("known motion rule", "norm"),
+        size=12.0,
     )
 
-    # Stepped connector from cat -> Linear(7 -> 64).
-    svg.arrow([(438, 374), (438, 398), (168, 398), (168, 422)], label="[N, 7]", label_pos=(303, 398))
+    # Stage B: three independent columns.
+    gap_y = mid(PLAYER_Y + PLAYER_H, STAGE_Y)
+    svg.arrow([(438, PLAYER_Y + PLAYER_H), (438, STAGE_Y)], label="p_{t+1} [2]   (+ carried enemies_{t} [N])", label_pos=(438, gap_y))
+    svg.arrow([(1184, PLAYER_Y + PLAYER_H), (1184, STAGE_Y)], label="p_{t+1} [2]", label_pos=(1184, gap_y))
+    svg.shape_pill(948, gap_y + 1, "carried rects_{t} [R]", accent=STREAM)
+    svg.arrow([(948, gap_y + 11), (948, STAGE_Y)], stream=True)
 
-    # Row P2 (y=422..478): Linear(7 -> 64) -> Tanh -> Linear(64 -> 64) -> Tanh.
-    svg.node_box(86, 422, 164, 56, kind="lin", title="Linear(7 → 64)", lines=[("512 params", True)])
-    svg.arrow([(250, 450), (314, 450)], label="[N, 64]", label_pos=(282, 450))
-    svg.node_box(314, 422, 92, 56, kind="act", title="Tanh", lines=[("smooth", False)])
-    svg.arrow([(406, 450), (470, 450)], label="[N, 64]", label_pos=(438, 450))
-    svg.node_box(470, 422, 172, 56, kind="lin", title="Linear(64 → 64)", lines=[("4,160 params", True)])
-    svg.arrow([(642, 450), (706, 450)], label="[N, 64]", label_pos=(674, 450))
-    svg.node_box(706, 422, 138, 56, kind="act", title="Tanh", lines=[("hidden rep", False)])
+    draw_force_network(svg, s)
+    integ_y, integ_h = STAGE_Y + 438, 176.0
+    force_end = STAGE_Y + 398
+    for x, text in ((234, "f [N, 2]"), (490, "Γ [1]"), (694, "rate [N], f_{kami}")):
+        svg.arrow([(x, force_end), (x, integ_y)], label=text, label_pos=(x, mid(force_end, integ_y)))
 
-    # Stepped connector from Tanh -> Linear(64 -> 1).
-    svg.arrow([(775, 478), (775, 503), (168, 503), (168, 528)], label="[N, 64]", label_pos=(472, 503))
-
-    # Row P3 (y=528..594, h=66): Linear(64 -> 1) -> U(q) -> -grad U(q) -> 529x529 Grid.
-    svg.node_box(86, 528, 164, 66, kind="lin", title="Linear(64 → 1)", lines=[("65 params", True)])
-    svg.arrow([(250, 561), (312, 561)], label="[N, 1]", label_pos=(281, 561))
-    svg.node_box(312, 528, 126, 66, kind="func", title="Potential U(q)", lines=[("scalar energy", False)])
-    svg.arrow([(438, 561), (500, 561)], label="[N, 1]", label_pos=(469, 561))
-    svg.node_box(500, 528, 138, 66, kind="act", title="−∇_{q} U(q)", lines=[("autograd force", False)])
-    svg.arrow([(638, 561), (700, 561)], label="[N, 2]", label_pos=(669, 561))
-    svg.node_box(700, 528, 144, 66, kind="conv", title="529 × 529 Grid", lines=[("0.5 px bilinear", True), ("at inference", False)], line_gap=14.0)
-
-    # Connector from 529x529 Grid -> Semi-Implicit Euler Step.
-    svg.arrow([(772, 594), (772, 622), (650, 622), (650, 650)], label="f [N, 2]", label_pos=(711, 622))
-
-    # Row P4 (y=650..732): Dissipation + Semi-Implicit Euler Step.
-    svg.node_box(
-        86, 650, 290, 82, kind="act",
-        title="Learned Dissipation  (1 param)",
-        lines=[
-            (f"Γ = softplus(raw_γ) = {summary.gamma:.5f}", True),
-            (f"1 − Γ = {summary.one_minus_gamma:.5f}", True),
+    lo, hi = s.knots_d1
+    svg.io_box(
+        64, integ_y, 748, integ_h, "conv", "Semi-Implicit Euler + Rebound Integrator",
+        ins=[
+            "q_{t}, v_{t} [N, 4],  f [N, 2],  Γ [1],  rate [N],  rects_{t} [R]",
+            "bounce_curve[difficulty](speed) → (static, moving) speed, fixed at t = 0",
         ],
-        line_gap=16.5,
-    )
-    svg.arrow([(376, 691), (450, 691)], label="Γ [1]", label_pos=(413, 691))
-    svg.node_box(
-        450, 650, 394, 82, kind="conv",
-        title="Semi-Implicit Euler Step",
-        lines=[
-            ("v_{t+1} = v_{t} + f − Γ · v_{t}", True),
-            ("q_{t+1} = q_{t} + r · v_{t+1}   (edge bounce)", True),
+        body=[
+            "v′ = v_{t} + f − Γ·v_{t}                  (blasts: same friction, no f)",
+            "full rect (progress ≥ 2): push the enemy out at ± bounce speed",
+            f"curve speed knots  D1: {lo:.2f}..{hi:.2f}      D2 / D3: up to {s.knots_max:.2f}",
+            "arena edge: flip v at −2 and 129 − size       q_{t+1} = q_{t} + rate·v′",
         ],
-        line_gap=16.5,
+        outs=["updated enemies (q_{t+1}, v_{t+1})  [N, 4]"],
+        badge=("empirical rules", "conv"),
+        size=11.3,
+        body_gap=16.5,
     )
+    event_y = STAGE_Y + 648
+    svg.arrow([(438, integ_y + integ_h), (438, event_y)], label="updated enemies [N, 4]", label_pos=(438, mid(integ_y + integ_h, event_y)))
+    draw_event_layer(svg, s, event_y)
 
-    # Physics -> Event Layer horizontal transfer arrow (wide 68px gap).
-    svg.arrow([(862, 505), (930, 505)], label="[N, 4]", label_pos=(896, 505))
+    draw_rect_law(svg, s)
+    draw_spawn_law(svg, s)
 
-    # Top-Right Block: Learned Event Layer (x=930..1560, w=630, y=272..614).
-    svg.card(930, 272, 630, 342, kind="panel_conv", rx=10, stroke_width=1.5)
-    svg.text(948, 297, "Learned Event Layer", cls="sec-hdr", fill="#1f5f69", size=13.5)
-    svg.chip_right(1542, 280, f"{summary.collision_params:,} MLP params + empirical laws", kind="conv", mono=True, height=22, pad_x=9, font_size=10.5)
+    # Merge into Stage C.
+    merge_y = mid(STAGE_END, ACC_Y)
+    for x, text in ((438, "enemies_{t+1} [N′]  → carry"), (948, "rects_{t+1}, lethal_mask [R]"), (1184, "spawn_cost [1]")):
+        svg.arrow([(x, STAGE_END), (x, ACC_Y)], label=text, label_pos=(x, merge_y))
+    # The planner scores the gap on post-move bodies, before apply_events runs.
+    ya = integ_y + integ_h / 2
+    svg.arrow([(INNER_X, ya), (44, ya), (44, ACC_Y - 20), (130, ACC_Y - 20), (130, ACC_Y)], stream=True)
+    svg.side_pill(44, STAGE_Y + 784, "post-move, pre-event q_{t+1} [N] → gap")
 
-    # Pair-Collision MLP: Row E1 (y=318..364) + Row E2 (y=398..444).
-    svg.node_box(948, 318, 184, 46, kind="func", title="Pair Features (d ≤ 14)", lines=[("10 overlap/kind feats", False)])
-    svg.arrow([(1132, 341), (1196, 341)], label="[P, 10]", label_pos=(1164, 341))
-    svg.node_box(1196, 318, 148, 46, kind="lin", title="Linear(10 → 32)", lines=[("352 params", True)])
-    svg.arrow([(1344, 341), (1410, 341)], label="[P, 32]", label_pos=(1377, 341))
-    svg.node_box(1410, 318, 132, 46, kind="act", title="Tanh", lines=[("hidden", False)])
-
-    svg.arrow([(1475, 364), (1475, 381), (1012, 381), (1012, 398)], label="[P, 32]", label_pos=(1244, 381))
-
-    svg.node_box(948, 398, 128, 46, kind="lin", title="Linear(32→32)", lines=[("1,056 params", True)])
-    svg.arrow([(1076, 421), (1134, 421)], label="[P, 32]", label_pos=(1105, 421))
-    svg.node_box(1134, 398, 66, 46, kind="act", title="Tanh", lines=[("act", False)])
-    svg.arrow([(1200, 421), (1258, 421)], label="[P, 32]", label_pos=(1229, 421))
-    svg.node_box(1258, 398, 122, 46, kind="lin", title="Linear(32→1)", lines=[("33 params", True)])
-    svg.arrow([(1380, 421), (1436, 421)], label="[P, 1]", label_pos=(1408, 421))
-    svg.node_box(1436, 398, 106, 46, kind="act", title="σ > 0.3", lines=[("pair collision", False)])
-
-    # Empirical Laws Grid (y=462..600).
-    svg.node_box(
-        948, 462, 190, 62, kind="conv",
-        title="Blast Growth",
-        lines=[(f"{summary.blast_start:.0f} → {summary.blast_peak:.0f} px, ±{summary.blast_rate:.0f}/f", True), ("kamikaze explosion law", False)],
-    )
-    svg.node_box(
-        1150, 462, 190, 62, kind="conv",
-        title="Kamikaze Law",
-        lines=[(f"a={summary.kamikaze_accel:.3f}, Δr={summary.kamikaze_rate_step:.3f}", True), (f"slowdown for r ≤ {summary.kamikaze_radius:.0f} px", False)],
-    )
-    svg.node_box(
-        1352, 462, 190, 62, kind="conv",
-        title="Pattern Rects",
-        lines=[(f"sh_step={summary.rect_sh_step:.3f}, lethal={summary.rect_lethal_at:.1f}", True), ("warning → active hazard", False)],
-    )
-    svg.node_box(
-        948, 536, 291, 62, kind="conv",
-        title="Speed-Conditioned Bounce Curves",
-        lines=[("piecewise linear over difficulty 1..3", False), ("separate static & moving rect rebound", False)],
-    )
-    svg.node_box(
-        1251, 536, 291, 62, kind="conv",
-        title="Spawn Risk Points",
-        lines=[(f"{summary.spawn_points} points, r={summary.spawn_radius:.0f} px hazard zone", True), ("expected hit penalty (no PRNG births)", False)],
-    )
-
-    # Bottom-Right Block: Player Kinematics (x=930..1424, y=634..748).
-    svg.card(930, 634, 494, 114, kind="panel_norm", rx=10, stroke_width=1.5)
-    svg.text(948, 659, "Player Kinematics", cls="sec-hdr", fill="#33509c", size=13.5)
-    svg.chip_right(1406, 642, "exact rule", kind="norm", mono=True, height=22, pad_x=9, font_size=10.5)
-
-    svg.node_box(946, 676, 180, 58, kind="norm", title="v ← 0.8 v + 0.5 a", lines=[("9 candidate dirs", False)])
-    svg.arrow([(1126, 705), (1196, 705)], label="v [9, 2]", label_pos=(1161, 705))
-    svg.node_box(1196, 676, 212, 58, kind="norm", title="p ← clamp(p+v, [2, 125])", lines=[("arena boundary clamp", False)])
-
-    # Connectors down into Shared Cost Accumulator (y=748..782).
-    svg.arrow([(465, 748), (465, 782)], label="q, v [N, 4]", label_pos=(465, 765))
-    svg.arrow([(1177, 748), (1177, 782)], label="p_{t+1} [9, 2]", label_pos=(1177, 765), stream=True)
-    # Dedicated right drop channel from Event Layer to Cost Accumulator (x=1492).
-    svg.arrow([(1492, 614), (1492, 782)], label="events + rects", label_pos=(1492, 691))
-
-    draw_shared_cost_accumulator(svg)
-    draw_shared_terminal_and_argmin(
+    draw_accumulator(
         svg,
-        benchmark_text="47/48 @ 6k  |  65.2k @ 100k  |  10.5k fps",
+        ins=[
+            "p_{t+1} [2],  size [1],  enemies q_{t+1} (post-move, pre-event) [N],",
+            "lethal rects_{t+1} [R],  spawn_cost [1]",
+        ],
+        carry="running (cost, min_gap)  +  carry (p, v)_{t+1}, enemies_{t+1} [N′], rects_{t+1} [R]",
     )
+    draw_terminal_and_argmin(svg, "47/48 @ 6k  |  65.2k @ 100k  |  10.5k fps")
     draw_legend_footer(svg)
-
     return svg.render()
 
 
 def build_exact_lookahead_svg() -> str:
-    svg = SvgBuilder()
-    svg.defs()
-    svg.style_block()
-    svg.background()
-
+    svg = start_svg()
     draw_header(
         svg,
         title="ExactLookaheadPlanner",
@@ -882,152 +1100,124 @@ def build_exact_lookahead_svg() -> str:
         ],
     )
 
-    # Row 1: Inputs at t = 0 (y=90..168).
-    svg.card(44, 90, 1148, 78, kind="norm", rx=10, stroke_width=1.5)
-    svg.text(64, 115, "Full NativeGame Snapshot  (t = 0)", cls="sec-hdr", fill="#33509c", size=13.5)
-    svg.chip_right(1174, 98, "cloned per candidate action", kind="norm", mono=True, height=21, pad_x=9, font_size=10)
+    left_w = 800.0
+    right_x = OUTER_X + left_w + 12
+    right_w = OUTER_X + OUTER_W - right_x
+    draw_input_card(svg, OUTER_X, left_w, "norm", "Full NativeGame Snapshot (t=0)", [
+        "PicoFixed 16.16 player [p, v, size], enemies [N], rects [R]",
+        "hidden PicoRng state          ← not visible to a player",
+        "enemy_timer, pattern_timer, active_pattern, score",
+        "difficulty, speed, freeze_rate",
+    ], badge=("ORACLE INPUT", "act"), size=12.0)
+    draw_input_card(svg, right_x, right_w, "panel_blk", "Candidate Actions", [
+        "Action::ALL = Neutral + 8 directions",
+        "action.mask()  for a ∈ {0..8}  [9]",
+        "9 independent rollouts:",
+        "  sim = game.clone()",
+    ], size=12.0)
+    for x, w, text in ((OUTER_X, left_w, "NativeGame snapshot (cloned per action)"), (right_x, right_w, "action mask [9]")):
+        cx = x + w / 2
+        svg.arrow([(cx, INPUT_Y + INPUT_H), (cx, LOOP_Y)], label=text, label_pos=(cx, mid(INPUT_Y + INPUT_H, LOOP_Y)), stream=True)
 
-    pill_x = 64.0
-    snapshot_pills = [
-        ("PicoFixed 16.16 State", "panel_norm", True),
-        ("PicoRng  (Oracle Seed)", "act", False),
-        ("Enemy & Kamikaze Timers", "panel_norm", True),
-        ("Pattern Schedule & Rects", "panel_norm", True),
-    ]
-    for label, kind, is_mono in snapshot_pills:
-        w = svg.chip(pill_x, 129, label, kind=kind, mono=is_mono, height=26, pad_x=12, font_size=11)
-        pill_x += w + 14
+    draw_rollout_shell(svg, "sim.advance_frame_headless(mask), in engine order")
 
-    svg.node_box(
-        1220, 90, 416, 78, kind="panel_blk",
-        title="Candidate Actions",
-        lines=[("Action::ALL  (Neutral + 8 directions)", True), ("9 independent sim = game.clone() rollouts", False)],
-        right_pill=("[9, 2]", "blk"),
+    svg.io_box(
+        INNER_X, GATE_Y, INNER_W, GATE_H, "proj", "1. collision_check()",
+        ins=["player_{t},  enemies_{t} [N],  blasts_{t} [B],  lethal rects_{t} [R]   (PicoFixed 16.16)"],
+        body=["on hit:  cost += 5000 − 50t,   min_gap ← 0,   break  → Terminal Cost"],
+        outs=["result.dead ∈ {bool}   (exact box overlap; the planner reads it after the frame)"],
+        badge=("exact engine", "norm"),
+        size=12.0,
+    )
+    cx = VIEWBOX_W / 2
+    svg.arrow([(cx, GATE_Y + GATE_H), (cx, PLAYER_Y)], label="alive", label_pos=(cx + 40, mid(GATE_Y + GATE_H, PLAYER_Y)))
+    svg.io_box(
+        INNER_X, PLAYER_Y, INNER_W, PLAYER_H, "norm", "2. update_player(mask)",
+        ins=["p_{t} [2],  v_{t} [2],  action.mask()"],
+        body=["vx, vy = vx·0.8 ± 0.5  (per held button)        p_{t+1} = clamp(p_{t} + v_{t+1}, [2, 125])"],
+        outs=["p_{t+1} [2],  v_{t+1} [2]   (PicoFixed 16.16)"],
+        badge=("exact engine", "norm"),
+        size=12.0,
     )
 
-    # Row 1 -> Rollout Loop connectors (y=168..218).
-    svg.arrow([(618, 168), (618, 218)], label="NativeGame (16.16 + PicoRng)", label_pos=(618, 193))
-    svg.arrow([(1428, 168), (1428, 218)], label="[9, 2]", label_pos=(1428, 193), stream=True)
+    spawn_y, spawn_h = STAGE_Y, 208.0
+    enemy_y, enemy_h = STAGE_Y + 248, 352.0
+    pattern_y, pattern_h = STAGE_Y + 640, 208.0
+    svg.arrow([(cx, PLAYER_Y + PLAYER_H), (cx, spawn_y)], label="p_{t+1} [2]   (engine then updates particles, freeze, size)", label_pos=(cx, mid(PLAYER_Y + PLAYER_H, spawn_y)))
+    svg.io_box(
+        INNER_X, spawn_y, INNER_W, spawn_h, "act", "3. spawn_enemies()",
+        ins=["PicoRng,  enemy_timer,  spawn points,  enemy_stats (difficulty),  active_pattern,  p_{t+1} [2]"],
+        body=[
+            "enemy_timer += 1;   birth when enemy_timer > spawn_threshold()",
+            "size ← PicoRng.rnd(100);    corner ← spawn point nearest p_{t+1};    personality ← PicoRng",
+            "the rollout sees the exact birth frame, position, size and personality",
+        ],
+        outs=["exact enemy births  +  updated PicoRng, enemy_timer"],
+        badge=("ORACLE ADVANTAGE", "act"),
+        size=12.0,
+        body_gap=24.0,
+    )
+    svg.arrow([(cx, spawn_y + spawn_h), (cx, enemy_y)], label="enemies_{t} + births [N]", label_pos=(cx, mid(spawn_y + spawn_h, enemy_y)))
+    svg.io_box(
+        INNER_X, enemy_y, INNER_W, enemy_h, "norm", "4. update_enemies()",
+        ins=["all enemies incl. births [N],  p_{t+1} [2],  rects_{t} [R],  speed,  freeze_rate,  PicoRng"],
+        body=[
+            "for each enemy, in engine list order:",
+            "a.  v ← v·64880/65536 (friction);   grow size;   blast grows to 30 px, then shrinks",
+            "b.  marked dying → resolve now: kamikaze becomes a blast, others shatter (draws PicoRng)",
+            "c.  homing:  v ± 655/65536 per axis, toward p_{t+1}",
+            "d.  full pattern rect: capped rebound;   crush at the arena edge → dying",
+            "e.  exact enemy–enemy box overlap → both marked dying",
+            "f.  inside the arena: flip v at −2 and 129 − size",
+            "g.  kamikaze speed slows within 25 px;   q += v·speed·freeze_rate·enemy.speed",
+        ],
+        outs=["enemies_{t+1} [N′]  (q, v, size, dying flags, kamikaze blasts)  +  updated PicoRng"],
+        badge=("exact engine", "norm"),
+        size=12.0,
+        body_gap=28.0,
+    )
+    svg.arrow([(cx, enemy_y + enemy_h), (cx, pattern_y)], label="enemies_{t+1} [N′],  PicoRng", label_pos=(cx, mid(enemy_y + enemy_h, pattern_y)))
+    svg.io_box(
+        INNER_X, pattern_y, INNER_W, pattern_h, "act", "5. update_pattern_schedule()",
+        ins=["PicoRng,  score,  pattern_timer,  active_pattern,  freeze_rate,  enemies_{t+1} [N′]"],
+        body=[
+            "no active pattern: when the timer expires, PicoRng picks among score-eligible patterns",
+            "static:  sh += 0.02·freeze_rate, lethal at sh = 2;  a newly full rect marks enemies dying",
+            "moving:  exact target sweeps, waits and spawn-point changes",
+        ],
+        outs=["active_pattern_{t+1},  lethal rects_{t+1} [R],  dying marks,  updated PicoRng"],
+        badge=("ORACLE PRNG", "act"),
+        size=12.0,
+        body_gap=24.0,
+    )
 
-    # Row 2: x36 Rollout Loop shell.
-    draw_rollout_shell(
+    # Oracle boundary strip sits left of the main downward arrow.
+    strip_y, strip_w = STAGE_Y + 870, 856.0
+    svg.card(INNER_X, strip_y, strip_w, STAGE_END - strip_y, kind="act", rx=8, stroke_width=1.5, shadow=False)
+    svg.chip(76, strip_y + 29, "ORACLE BOUNDARY", kind="act", mono=True, height=24, pad_x=10, font_size=11, solid=True)
+    ink = PALETTE["act"][2]
+    for row, line in enumerate([
+        "ExactLookahead reads the hidden PicoRng and exact PicoFixed 16.16 timers, so it",
+        "simulates unspawned enemies and future patterns. SpecialistHNN has no PRNG access:",
+        "it learns enemy motion and replaces future births with a spawn risk cost.",
+    ]):
+        svg.label(224, strip_y + 25 + row * 21, line, strip_w - 168, size=12.5, mono=False, fill=ink, weight=600)
+
+    ax = 1100.0
+    svg.arrow([(ax, pattern_y + pattern_h), (ax, ACC_Y)])
+    for dy, text in ((894, "p_{t+1} [2]"), (926, "enemies_{t+1} [N′]"), (958, "lethal rects_{t+1} [R]")):
+        svg.shape_pill(ax, STAGE_Y + dy, text)
+
+    draw_accumulator(
         svg,
-        subtitle_right="Evaluated across 9 candidate actions  |  cloned NativeGame::advance_frame_headless",
-    )
-
-    # Upper Engine Block matching exact bounds (x=68..1560, w=1492, y=272..748).
-    svg.card(68, 272, 1492, 476, kind="norm", rx=10, stroke_width=1.5)
-    svg.text(88, 298, "Perfect-Knowledge NativeGame Engine  (sim.advance_frame_headless(mask))", cls="sec-hdr", fill="#33509c", size=13.5)
-    svg.chip_right(1540, 281, "0 learned params  |  PicoFixed 16.16", kind="panel_norm", mono=True, height=22, pad_x=10, font_size=10.5)
-
-    # Tier 1: collision_check -> update_player -> spawn_enemies (y=328..444, h=116).
-    svg.node_box(
-        92, 328, 420, 116, kind="panel_norm",
-        title="1. collision_check()",
-        lines=[
-            ("Exact player vs. enemy / blast / lethal-rect AABB hit", False),
-            ("Sets result.dead & breaks rollout immediately", False),
-            ("Uses exact 16.16 fixed-point box overlap", True),
+        ins=[
+            "p_{t+1} [2],  size [1],  enemies_{t+1} with personality < 2 [N′],",
+            "lethal rects_{t+1} [R],  spawn_cost = 0 (exact births are already simulated)",
         ],
-        right_pill=("AABB hit", "norm"),
-        line_gap=18.5,
-        mono_size=11.0,
-        sub_size=11.2,
+        carry="running (cost, min_gap)  +  carry cloned NativeGame (state at t+1)",
     )
-    svg.arrow([(512, 386), (584, 386)], label="alive", label_pos=(548, 386))
-
-    svg.node_box(
-        584, 328, 408, 116, kind="panel_norm",
-        title="2. update_player()",
-        lines=[
-            ("vx, vy ← vx · 0.8 ± 0.5  (PicoFixed 16.16)", True),
-            ("px, py ← pico_mid(2, 125, p + v)", True),
-            ("Exact cartridge movement & clamping", False),
-        ],
-        right_pill=("p_{t+1} [2]", "norm"),
-        line_gap=18.5,
-        mono_size=11.0,
-        sub_size=11.2,
-    )
-    svg.arrow([(992, 386), (1068, 386)], label="rng", label_pos=(1030, 386))
-
-    svg.node_box(
-        1068, 328, 468, 116, kind="panel_act",
-        title="3. spawn_enemies()",
-        lines=[
-            ("Exact future births drawn from PicoRng", False),
-            ("Knows exact spawn frame, coordinates & personality", False),
-            ("Timer increments & spawn suppression rules exact", False),
-        ],
-        right_pill=("ORACLE ADVANTAGE", "act"),
-        line_gap=18.5,
-        mono_size=11.0,
-        sub_size=11.2,
-    )
-
-    # Stepped connector Tier 1 -> Tier 2 (y=444..496).
-    svg.arrow(
-        [(1302, 444), (1302, 470), (442, 470), (442, 496)],
-        label="future births + live PicoRng",
-        label_pos=(872, 470),
-    )
-
-    # Tier 2: update_enemies -> update_pattern_schedule (y=496..654, h=158).
-    svg.node_box(
-        92, 496, 702, 158, kind="panel_norm",
-        title="4. update_enemies()",
-        lines=[
-            ("Homing accel ±655/65536   |   velocity friction 64880/65536", True),
-            ("Kamikaze slowdown (r ≤ 25 px) & blast expansion / shrink", False),
-            ("Exact enemy-enemy pair collisions & arena edge / rect bounces", False),
-            ("Updates exact sizes, inside flags & dying resolutions", False),
-        ],
-        right_pill=("16.16 sim", "norm"),
-        line_gap=20.0,
-        mono_size=11.2,
-        sub_size=11.4,
-    )
-    svg.arrow([(794, 575), (886, 575)], label="state", label_pos=(840, 575))
-
-    svg.node_box(
-        886, 496, 650, 158, kind="panel_act",
-        title="5. update_pattern_schedule()",
-        lines=[
-            ("Exact upcoming pattern trigger & selection from PicoRng", False),
-            ("Static patterns: warning progress sh += 0.02, lethal at 2.0", True),
-            ("Moving patterns: exact sweep trajectories & enemy crush checks", False),
-            ("Deterministic future hazards across the full 36-frame horizon", False),
-        ],
-        right_pill=("ORACLE PRNG", "act"),
-        line_gap=20.0,
-        mono_size=11.2,
-        sub_size=11.4,
-    )
-
-    # Highlighted Oracle Advantage callout strip (y=672..728).
-    svg.card(92, 672, 1444, 56, kind="act", rx=8, stroke_width=1.4, shadow=False)
-    svg.chip(108, 688, "ORACLE BOUNDARY", kind="act", mono=False, height=24, pad_x=10, font_size=10.5, solid=True)
-    svg.text(
-        252,
-        704,
-        "ExactLookahead reads the hidden PicoRng stream and exact PicoFixed 16.16 timers to simulate unspawned enemies and future patterns.",
-        cls="node-sub",
-        fill="#994d1d",
-        size=12,
-        weight=600,
-    )
-
-    # Connectors down into Shared Cost Accumulator (y=748..782).
-    svg.arrow([(442, 748), (442, 782)], label="enemies + active rects", label_pos=(442, 765))
-    svg.arrow([(1210, 748), (1210, 782)], label="result.dead, p_{t+1} [9, 2]", label_pos=(1210, 765), stream=True)
-
-    draw_shared_cost_accumulator(svg)
-    draw_shared_terminal_and_argmin(
-        svg,
-        benchmark_text="48/48 @ 6k  |  81.3k @ 100k  |  16.3k fps",
-    )
+    draw_terminal_and_argmin(svg, "48/48 @ 6k  |  81.3k @ 100k  |  16.3k fps")
     draw_legend_footer(svg)
-
     return svg.render()
 
 
