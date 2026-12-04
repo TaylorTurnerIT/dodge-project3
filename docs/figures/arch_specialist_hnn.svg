@@ -316,7 +316,7 @@
 <text x="1395.0" y="1065.5" class="node-hdr" text-anchor="middle" fill="#8c3452" font-size="12.5" xml:space="preserve">argmin<tspan dy="2.6" font-size="9.5">a <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> Action::ALL</tspan><tspan dy="-2.6"> cost[a]</tspan></text>
 <text x="1395.0" y="1080.5" class="node-sub" text-anchor="middle" fill="#8c3452" font-size="10.8">selects lowest-cost steering direction a*</text>
 <rect x="1174.0" y="1108.0" width="442.0" height="40.0" rx="8.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
-<text x="1395.0" y="1133.0" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="11.5" font-weight="600">48/48 @ 6k  |  55.1k @ 100k  |  10.9k fps</text>
+<text x="1395.0" y="1133.0" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="11.5" font-weight="600">47/48 @ 6k  |  65.2k @ 100k  |  10.5k fps</text>
 <rect x="44.0" y="1196.0" width="1592.0" height="52.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.20" />
 <text x="64.0" y="1226.0" class="node-hdr" text-anchor="start" fill="#6c6b7d" font-size="12">Torch Canvas Legend:</text>
 <rect x="224.0" y="1212" width="18" height="18" rx="5" fill="#f1effa" stroke="#776bc6" stroke-width="1.4" />

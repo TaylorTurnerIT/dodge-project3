@@ -114,6 +114,7 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=30001)
     parser.add_argument("--num-seeds", type=int, default=12)
     parser.add_argument("--frames", type=int, default=2500)
+    parser.add_argument("--bounce-frames", type=int, default=25000)
     parser.add_argument("--seed", type=int, default=1907)
     parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args()
@@ -206,7 +207,7 @@ def main() -> None:
     for difficulty in (1, 2, 3):
         b_path = args.work_dir / f"bounce_d{difficulty}.txt"
         out = subprocess.run(
-            [str(bounce_probe), str(stage3), str(difficulty), str(args.first_seed), str(args.num_seeds), str(args.frames)],
+            [str(bounce_probe), str(stage3), str(difficulty), str(args.first_seed), str(args.num_seeds), str(args.bounce_frames)],
             cwd=ROOT,
             env=env,
             capture_output=True,

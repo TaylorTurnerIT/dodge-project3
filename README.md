@@ -17,7 +17,7 @@ All experiments use disjoint seed sets defined in [`splits.json`](splits.json) a
   - **Test (`shared_test_seeds`):** `32001..32016` (`16` seeds x `3` difficulties = `48` games), reserved for a single final evaluation. Local test export (`600` frames/game, stride `4`) yields `7,200` 3-frame samples.
   - **Fidelity development cohort (`dodge083_dev_seeds`):** `1907, 2909, 3911, 4913, 5917, 6919, 7927, 8929, 9931, 10937, 11939, 12941`.
 - **Visual stacks and raw pixel shards:** Raw `200,000`-frame pixel shards (`pixel_dump`, `~3.3 GB`) and `3`-frame `128x128` uint8 stacks (`[t-4, t-2, t]`, `vlm_dataset`) are excluded from Git and regenerated deterministically using the commands below.
-- **Proven specialist weights:** [`models/specialist_hnn.pt`](models/specialist_hnn.pt) (SHA-256 `d0dfb17e8745ea319b3deb9469b2730a30c6d4a01079f3d7b7c038b808c59a40`) and [`models/specialist_hnn_events.json`](models/specialist_hnn_events.json) (SHA-256 `a1f6954e4635ce10ca077d5036c11b93b44ea8b696477df90a8208ff8359782c`).
+- **Proven specialist weights:** [`models/specialist_hnn.pt`](models/specialist_hnn.pt) (SHA-256 `d0dfb17e8745ea319b3deb9469b2730a30c6d4a01079f3d7b7c038b808c59a40`) and [`models/specialist_hnn_events.json`](models/specialist_hnn_events.json) (SHA-256 `3fb59350d0a5732b8ea118da568ae8ee827a91695896c9ca28dd549908d51a2c`).
 
 ## Metric
 
@@ -88,10 +88,12 @@ Held-out test comparison on `shared_test_seeds` (`32001..32016` x difficulties `
 | Model | Input | Trainable Params | Offline Top-1 Acc | Offline Macro-F1 | Test Mean Frames | Test Q1 | Test Median | Test Min | Capped (`48`) | Decision Latency |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Exact Lookahead (HNN Cost) | Privileged state (real physics) | — | 1.0000 (ref) | 1.0000 (ref) | 6000.0 | 6000 | 6000.0 | 6000 | 48 / 48 | 0.053 ms/frame |
-| **Specialist HNN** | Privileged state (learned physics) | **4,738** (+ event MLP) | **0.9704** | **0.8655** | **6000.0** | **6000** | **6000.0** | **6000** | **48 / 48** | **0.063 ms/frame** |
+| **Specialist HNN** | Privileged state (learned physics) | **4,738** (+ event MLP) | **0.9704** | **0.8655** | **5964.4** | **6000** | **6000.0** | **4290** | **47 / 48** | **0.065 ms/frame** |
 | Random Baseline | None | 0 | 0.1111 (exp) | 0.1111 (exp) | 252.8 | 195 | 249.0 | 126 | 0 / 48 | 0.0003 ms/frame |
 | Qwen/Qwen3.5-0.8B (Zero-shot) | 3 RGB frames | 0 | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD | TBD | TBD | TBD | TBD |
 | Qwen/Qwen3.5-0.8B (LoRA) | 3 RGB frames | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD (HPC) | TBD | TBD | TBD | TBD | TBD |
+
+On `shared_val_seeds`, `Specialist HNN` caps all `48/48` games at `6,000` frames (`0.065 ms/frame`). On `shared_test_seeds`, `seed 32005` (Difficulty 2) died at frame `4,290` (`47/48` capped).
 
 ![Held-out test survival comparison](docs/figures/comparison_test_survival.png)
 
@@ -103,7 +105,10 @@ Running headless `--survival` out to `100,000` frames with diagnostic path alloc
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Lookahead (Heat-Goal) | 88009.4 | 100000 | 100000.0 | 6921 | 10 | 38 / 48 | 95572.4 | 89970.0 | 78485.6 | 0.1512 ms/frame | 6,613 fps |
 | Exact Lookahead (HNN Cost) | 81290.9 | 59687 | 100000.0 | 11638 | 22 | 26 / 48 | 81055.7 | 72766.3 | 90050.6 | 0.0613 ms/frame | 16,325 fps |
-| **Specialist HNN** | **55057.5** | **29767** | **49966.0** | **9732** | **41** | **7 / 48** | **72246.2** | **40444.6** | **52481.6** | **0.0918 ms/frame** | **10,888 fps** |
+| **Specialist HNN (`25k` bounce probe)** | **65184.0** | **37634** | **72431.0** | **4290** | **35** | **13 / 48** | **78515.6** | **71257.2** | **45779.2** | **0.0953 ms/frame** | **10,488 fps** |
+| Specialist HNN (`2.5k` probe baseline) | 55057.5 | 29767 | 49966.0 | 9732 | 41 | 7 / 48 | 72246.2 | 40444.6 | 52481.6 | 0.0918 ms/frame | 10,888 fps |
+
+**Controlled `bounce_curve` probe comparison:** Rebuilding `models/specialist_hnn_events.json` with `--bounce-frames 25000` (default) kept all 8 non-`bounce_curve` keys (`blast`, `collision`, `gamma`, `kamikaze_acceleration`, `kamikaze_rate`, `layers`, `rect`, `spawn`) byte-for-byte identical to the preserved `2,500`-frame baseline ([`docs/evidence/specialist_test_100k_probe2500.json`](docs/evidence/specialist_test_100k_probe2500.json)). Extending the high-speed rebound curve from game speed `1.3125` out to `2.9375` raised Difficulty 2 mean survival by `+76.2%` (`40,444.6` to `71,257.2`, capping `6/16` games to tie `Exact Lookahead`) and overall mean survival by `+18.4%` (`55,057.5` to `65,184.0`, `7/48` to `13/48` capped).
 
 ![100,000-frame endurance comparison](docs/figures/comparison_test_100k.png)
 
@@ -112,7 +117,7 @@ Running headless `--survival` out to `100,000` frames with diagnostic path alloc
 **Generalist comparison remains TBD until the HPC `Qwen/Qwen3.5-0.8B` run finishes.** Across the specialist and exact-physics oracles, the `6,000`-frame and `100,000`-frame benchmarks separate two effects cleanly:
 
 - **Cost function and planning heuristic:** `Lookahead (Heat-Goal)` avoids safe-zone center camping via its 40x40 arrival heat field (`GOAL_MIN_DISTANCE` pacing), which increases survival on D1 (`95,572.4` vs. `81,055.7`) and D2 (`89,970.0` vs. `72,766.3`). However, `Exact Lookahead (HNN Cost)` outperforms `Lookahead (Heat-Goal)` on the hardest Difficulty 3 games (`90,050.6` mean and `13/16` capped vs. `78,485.6` and `11/16` capped) while running `2.47x` faster (`0.0613` vs. `0.1512 ms/frame`).
-- **Learned physics vs. exact PRNG simulation:** Under the identical HNN cost function, `Specialist HNN` achieves `97.04%` offline top-1 agreement (`0.8655` macro-F1) across all 9 actions and survives `48/48` games at `6,000` frames. Over `100,000` dense high-speed frames without access to future `PicoRng` enemy spawns or pattern schedules, `Specialist HNN` retains `67.7%` of `Exact Lookahead`'s overall mean survival (`55,057.5` vs. `81,290.9`) and `89.1%` on D1 (`72,246.2` vs. `81,055.7`) using only `6,179` neural weights (`4,738` physics + `1,441` collision), while still running `1.65x` faster than legacy `Lookahead (Heat-Goal)`.
+- **Learned physics vs. exact PRNG simulation:** Under the identical HNN cost function, `Specialist HNN` achieves `97.04%` offline top-1 agreement (`0.8655` macro-F1) across all 9 actions and survives `47/48` test games (`48/48` validation) at `6,000` frames. Over `100,000` dense high-speed frames without access to future `PicoRng` enemy spawns or pattern schedules, `Specialist HNN` retains `80.2%` of `Exact Lookahead`'s overall mean survival (`65,184.0` vs. `81,290.9`), `96.9%` on D1 (`78,515.6` vs. `81,055.7`), and `97.9%` on D2 (`71,257.2` vs. `72,766.3`) using only `6,179` neural weights (`4,738` physics + `1,441` collision), while still running `1.59x` faster than legacy `Lookahead (Heat-Goal)`.
 - **Why offline and live metrics both matter:** Because `neutral` dominates safe center-holding frames (`6,242/7,200` test samples), `--class-weight sqrt_inv`, macro-F1, and live gameplay survival remain essential for evaluating `Qwen/Qwen3.5-0.8B` once HPC runs complete.
 
 ## Install and reproduce
@@ -150,7 +155,7 @@ target/release/examples/pixel_dump models/specialist_hnn_events.json generated/p
   --warmup-epochs 3 --patience 10 --threads 2 --history-out generated/hnn_history.json \
   --plot-out generated/hnn_training_curves.png
 .venv/bin/python hnn/export_physics.py generated/specialist_hnn.pt generated/specialist_hnn.json
-.venv/bin/python hnn/build_full_model.py --physics-pt generated/specialist_hnn.pt --out generated/specialist_hnn_events.json --seed 1907 --threads 2
+.venv/bin/python hnn/build_full_model.py --physics-pt generated/specialist_hnn.pt --out generated/specialist_hnn_events.json --bounce-frames 25000 --seed 1907 --threads 2
 
 .venv/bin/python hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model generated/specialist_hnn.pt --threads 2
 target/release/examples/validate_field

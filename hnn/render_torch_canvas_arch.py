@@ -858,7 +858,7 @@ def build_specialist_hnn_svg(summary: ModelSummary) -> str:
     draw_shared_cost_accumulator(svg)
     draw_shared_terminal_and_argmin(
         svg,
-        benchmark_text="48/48 @ 6k  |  55.1k @ 100k  |  10.9k fps",
+        benchmark_text="47/48 @ 6k  |  65.2k @ 100k  |  10.5k fps",
     )
     draw_legend_footer(svg)
 

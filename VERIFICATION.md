@@ -21,7 +21,7 @@
 - `hnn/data/physics_val.ndjson` (Git LFS): `cbd40e5e886284e00f529e8b6637003671bc3d4fde8f6cf6e0f88731e52c4880`
 - `hnn/physics.pt`: `50f971f43cbf77317b72d45894ed9e2dcbaf02ab00264cf6a4f4bd93d7d1cd7b`
 - `models/specialist_hnn.pt`: `d0dfb17e8745ea319b3deb9469b2730a30c6d4a01079f3d7b7c038b808c59a40`
-- `models/specialist_hnn_events.json`: `a1f6954e4635ce10ca077d5036c11b93b44ea8b696477df90a8208ff8359782c`
+- `models/specialist_hnn_events.json`: `3fb59350d0a5732b8ea118da568ae8ee827a91695896c9ca28dd549908d51a2c` (`135,320` bytes)
 
 ## Seed splits (`splits.json`)
 
@@ -47,16 +47,17 @@ Clean-room verification ran in `../dodge-project3-verify` cloned via `nix shell 
 | Pixel generation (smoke) | `pixel_dump models/specialist_hnn_events.json ... --frames 4000 --seed 1907` + `hnn/pixels_peek.py` | Passed (smoke) | Wrote `4,000` frames cleanly in clean clone; full `200,000`-frame shard generation was skipped locally to avoid writing ~3.3 GB before push |
 | Specialist HNN training (full) | `hnn/physics.py --seed 1907 --epochs 40 --augment d4 --weight-decay 1e-4 --warmup-epochs 3 --patience 10` | Passed | `val_p_rmse = 0.00151` (coasting `0.00999`), `1 - Gamma = 0.98983` (engine `0.98999`), 30-frame rollout `0.326 px` (coasting `5.667 px`), reproduced identically in clean clone |
 | Specialist ablations & scaling | `baseline`, `d4_only`, `full_upgraded`, `data_frac` in `{0.1, 0.25, 0.5, 1.0}` | Passed | Saved `docs/evidence/hnn_ablation_and_scaling.json` and `docs/figures/hnn_ablation.png` |
-| Full event-layer build | `hnn/build_full_model.py` on `30001..30012` x D1–D3 | Passed | `events.py` acc `0.980`, `blast` `{1.0, 1.0, 30.0}`, `rect` `{0.01999, 2.0}`, `kamikaze_accel=0.009994`, `kamikaze_rate={25.0, 0.009995}`; `models/specialist_hnn_events.json` (`134,515` bytes) |
+| Full event-layer build | `hnn/build_full_model.py --bounce-frames 25000` on `30001..30012` x D1–D3 | Passed | `events.py` acc `0.980`, `blast` `{1.0, 1.0, 30.0}`, `rect` `{0.01999, 2.0}`, `kamikaze_accel=0.009994`, `kamikaze_rate={25.0, 0.009995}`, `bounce_curve` D1 `0.8125..1.8125` / D2 `1.0625..2.9375` (`16` static, `13` moving) / D3 `1.8125..2.9375`; `models/specialist_hnn_events.json` (`135,320` bytes, all 8 non-`bounce_curve` keys byte-for-byte identical to the prior `2,500`-frame build) |
 | Arrival-field evaluation | `hnn/arrival_hnn.py --val hnn/data/physics_val.ndjson --model ...` | Passed | `corr 0.954`, `MAE all 0.34`, `MAE hit cells 3.33`, `hit<=12` P `0.79` R `0.99`, `hit<=24` P `0.93` R `0.93` (clean clone matches `models/specialist_hnn.pt` and `hnn/physics.pt`) |
 | Exact field validator | `target/release/examples/validate_field` | Passed | `840/840` exact across D1–D3 (`0.00` MAE, `0` worst), also verified in clean clone |
-| First-hit fidelity probes | `fidelity` on DODGE-083 (`12` seeds) & `shared_val_seeds` (`16` seeds) | Passed | DODGE-083 (`5,220` cases): H24 P `1.000`/R `1.000`, H36 P `1.000`/R `0.997`, MAE `0.008` (matches `models/physics_events.json`); Val (`6,960` cases): H24 P `0.991`/R `1.000`, H36 P `1.000`/R `0.992`; clean clone seed `1907`: `30/30` exact |
+| First-hit fidelity probes | `fidelity` on DODGE-083 (`12` seeds) & `shared_val_seeds` (`16` seeds) | Passed | Re-verified on `3fb59350...`: DODGE-083 (`5,220` cases): H24 P `1.000`/R `1.000`, H36 P `1.000`/R `0.997`, MAE `0.008` (`284/284` exact enemy contact); Val (`6,960` cases): H24 P `0.991`/R `1.000`, H36 P `1.000`/R `0.992` |
 | Headless gameplay smoke | `dodge-danger --physics-model models/specialist_hnn_events.json --policy hnn --patterns --seed 1907 --frames 600` | Passed | `survival=600 dead=false frames=600`, also verified in clean clone |
 | VLM dataset export (smoke + val/test) | `vlm_dataset --teacher exact` on `shared_val_seeds` and `shared_test_seeds` (`600` frames/game, stride `4`, gap `2`) | Passed | `7,200` val samples and `7,200` test samples using matched `Exact Lookahead` teacher |
-| Held-out gameplay comparison (specialist & baselines) | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `6,000`, planner-only `--survival` mode) | Passed | `exact`: `48/48` capped (`6000.0`, `0.053 ms/frame`); `hnn`: `48/48` capped (`6000.0`, `0.063 ms/frame`); `random`: `mean 252.8`, `0/48` capped (`min 126`, `0.0003 ms/frame`). On `shared_val_seeds`, `exact` also hit `48/48` capped (`6000.0`, `0.052 ms/frame`) |
-| 100k endurance & max-speed comparison | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `100,000`, `--threads 2`, diagnostic path allocs disabled) | Passed | `lookahead` (Heat-Goal): `38/48` capped (`88,009.4` mean, `0.1512 ms/f`, `6,613 fps`); `exact` (HNN Cost): `26/48` capped (`81,290.9` mean, `0.0613 ms/f`, `16,325 fps`); `hnn`: `7/48` capped (`55,057.5` mean, `0.0918 ms/f`, `10,888 fps`). Saved `docs/figures/comparison_test_100k.png` |
+| Held-out gameplay comparison (specialist & baselines) | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `6,000`, planner-only `--survival` mode) | Passed | `exact`: `48/48` capped (`6000.0`, `0.053 ms/frame`); `hnn`: `47/48` capped (`5964.4` mean, D2 `seed 32005` died at frame `4,290`, `0.065 ms/frame`); `random`: `mean 252.8`, `0/48` capped (`min 126`, `0.0003 ms/frame`). On `shared_val_seeds`, `hnn` and `exact` both hit `48/48` capped (`6000.0`, `0.065` and `0.052 ms/frame`) |
+| 100k endurance & max-speed comparison | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `100,000`, `--threads 2`, diagnostic path allocs disabled) | Passed | `lookahead` (Heat-Goal): `38/48` capped (`88,009.4` mean, `0.1512 ms/f`, `6,613 fps`); `exact` (HNN Cost): `26/48` capped (`81,290.9` mean, `0.0613 ms/f`, `16,325 fps`); `hnn` (`25k` bounce probe): `13/48` capped (`65,184.0` mean, D1 `78,515.6`, D2 `71,257.2`, D3 `45,779.2`, `0.0953 ms/f`, `10,488 fps`); preserved `2.5k` probe baseline (`specialist_test_100k_probe2500.json`): `7/48` capped (`55,057.5` mean, D2 `40,444.6`, `0.0918 ms/f`, `10,888 fps`). Saved `docs/figures/comparison_test_100k.png` |
+| Engine equivalence cross-check (`19e3e66` vs `c3996205`) | Marimo studio binary (`19e3e66`) vs `dodge-project3` (`c3996205`), `D3 --patterns` (`powerups=false`, horizon `36`) | Passed (3 runs) | Exact frame/cap matches: seed `32012` `lookahead` died at frame `6,921` on both; seed `42` `lookahead` survived `30,000/30,000` on both; seed `32012` `hnn` (`models/physics_events.json`) survived `20,000/20,000` on both. Full 48-seed cross-binary replay unverified |
 | Torch Canvas architecture diagrams | `.venv/bin/python hnn/render_torch_canvas_arch.py` (`rsvg-convert -w 2200`) | Passed | Generated `arch_specialist_hnn.{svg,png}` and `arch_exact_lookahead.{svg,png}` (`2200x1677` px), verified standalone `Physics` module (`4,738` trainable params) and round-trip `#zip=` URL |
-| Offline HNN vs. Exact Lookahead agreement | `generalist.eval_offline --mode hnn_recorded` against `--teacher exact` on `val` (`7,200`) and `test` (`7,200`) | Passed | Test: `top1_acc=0.9704` (`6,987/7,200`), `macro_f1=0.8655`; Val: `top1_acc=0.9703`, `macro_f1=0.8425` |
+| Offline HNN vs. Exact Lookahead agreement | `generalist.eval_offline --mode hnn_recorded` against `--teacher exact` on `val` (`7,200`) and `test` (`7,200`) | Passed | Test (re-verified on `3fb59350...`): `top1_acc=0.9704` (`6,987/7,200`), `macro_f1=0.8655`; Val (600-frame baseline): `top1_acc=0.9703`, `macro_f1=0.8425` |
 
 ### Upstream `clippy` and `rustfmt` deviation (Option A)
 
@@ -69,10 +70,10 @@ Those upstream files stay mostly untouched to preserve proven engine behavior, w
 
 ## Publish and hygiene scan
 
-Scanned all `176` tracked files (`git ls-files`) prior to push:
+Scanned all `177` tracked files (`git ls-files`) prior to push:
 - **Private identifiers:** `0` matches.
-- **Protected seeds:** `2` fixed-string matches in `assets/dodge.p8` (substring occurrences inside longer cartridge hex/digit strings; `0` matches in `splits.json`, scripts, docs, or evidence files).
-- **Email pattern:** `4` matches in binary files (`1` each in `docs/figures/arch_specialist_hnn.png`, `docs/figures/arch_exact_lookahead.png`, `hnn/physics.pt`, and `models/specialist_hnn.pt`; `0` matches in text files).
+- **Protected seeds:** `1` distinct seed pattern substring match inside `assets/dodge.p8` (`0` matches in `splits.json`, scripts, docs, or evidence files).
+- **Email pattern:** Matches in `2` binary files only (`hnn/physics.pt`, `models/specialist_hnn.pt`; `0` matches in text files).
 - **Absolute user home paths:** `0` matches across all tracked files.
 - **Files > 100 MB outside Git LFS:** `0`.
 - **LaunchSpark `learning/` or `SOURCE-COMMIT-MAP.md`:** `0` files present.
