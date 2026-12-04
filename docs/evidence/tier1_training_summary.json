@@ -1,0 +1,68 @@
+{
+  "train_seeds": [
+    30001,
+    30002,
+    30003,
+    30004,
+    30005,
+    30006,
+    30007,
+    30008,
+    30009,
+    30010
+  ],
+  "internal_val_seeds": [
+    30011,
+    30012
+  ],
+  "seed": 1907,
+  "param_counts": {
+    "potential_net": 4737,
+    "gamma": 1,
+    "collision_net": 1441,
+    "player_net": 194,
+    "kamikaze_rate_net": 385,
+    "rebound_net": 3362,
+    "lifecycle_net": 718,
+    "rect_net": 1038,
+    "total": 11876
+  },
+  "modules": {
+    "player_net": {
+      "val_rmse": 0.003228783840313554,
+      "val_mae": 0.0012547292280942202,
+      "rollout36_mean_px": 0.041999204126539916,
+      "rollout36_max_px": 0.14046216824608343
+    },
+    "kamikaze_rate_net": {
+      "val_rmse": 0.0029260562732815742,
+      "val_mae": 0.0017143035074695945
+    },
+    "rebound_net": {
+      "val_rmse": 0.06542019546031952,
+      "val_mae": 0.008082576096057892,
+      "rect_mov_prog1_rmse": 0.15144583582878113,
+      "rect_mov_prog_lt1_rmse": 0.11247265338897705,
+      "rect_stat_rmse": 0.12039239704608917,
+      "wall_bounce_rmse": 0.2445330172777176,
+      "wall_nobounce_rmse": 0.019757913425564766
+    },
+    "lifecycle_net": {
+      "val_reg_rmse": 0.02014702931046486,
+      "val_cls_acc_mean": 0.9999373555183411,
+      "val_cls_acc_min": 0.9996867775917053
+    },
+    "rect_net": {
+      "val_reg_rmse": 0.04246782884001732,
+      "val_cls_acc_mean": 0.9989218711853027,
+      "val_cls_acc_min": 0.9989218711853027
+    }
+  },
+  "row_counts": {
+    "player": 54788,
+    "kamikaze_rate": 60498,
+    "rebound": 103411,
+    "lifecycle": 38558,
+    "rects": 246208
+  }
+}

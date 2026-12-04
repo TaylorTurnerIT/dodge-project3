@@ -41,10 +41,24 @@ pub(crate) fn kamikaze_margin() -> (f64, f64) {
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Activation {
+    #[default]
+    Tanh,
+    Relu,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 struct Layer {
     weights: Vec<Vec<f64>>,
     bias: Vec<f64>,
+    #[serde(default)]
+    activation: Activation,
+    #[serde(skip)]
+    flat_weights: Vec<f64>,
+    #[serde(skip)]
+    in_dim: usize,
 }
 
 /// Learned pair-collision classifier (`hnn/events.py`).
@@ -90,9 +104,28 @@ pub struct PhysicsModel {
     /// Post-bounce enemy speed against game speed, per difficulty (`hnn/bounce_curve.py`).
     #[serde(default)]
     bounce_curve: std::collections::HashMap<String, BounceCurve>,
+    /// Tier 1 learned player dynamics network (axis-shared `3 -> 32 -> 2`, or legacy `6 -> ... -> 4`).
+    #[serde(default)]
+    player_net: Option<Vec<Layer>>,
+    /// Tier 1 learned kamikaze clock-rate network (`5 -> 16 -> 16 -> 1`).
+    #[serde(default)]
+    kamikaze_rate_net: Option<Vec<Layer>>,
+    /// Tier 1 learned rebound network (`18 -> 48 -> 48 -> 2`).
+    #[serde(default)]
+    rebound_net: Option<Vec<Layer>>,
+    /// Tier 1 learned blast and dying lifecycle network (`8 -> 24 -> 16 -> 6`).
+    #[serde(default)]
+    lifecycle_net: Option<Vec<Layer>>,
+    /// Tier 1 learned pattern-rectangle evolution network (`11 -> 24 -> 24 -> 6`).
+    #[serde(default)]
+    rect_net: Option<Vec<Layer>>,
     /// The learned force sampled on a grid, built once on load. See `ForceTable`.
     #[serde(skip)]
     table: Option<ForceTable>,
+    /// Precomputed `lifecycle_net` outputs for healthy idle adult enemies
+    /// (`growing ∈ {false, true} × kind ∈ {0, 1} × size ∈ {3, 4, 5, 6}`).
+    #[serde(skip)]
+    lifecycle_idle_cache: Option<[[f64; 6]; 16]>,
 }
 
 /// The learned force `-dU/d(offset)` tabulated over enemy-to-player offsets, for fast lookup.
@@ -306,6 +339,8 @@ struct RectBody {
     /// +1 rising, -1 falling, 0 steady (from the change since the previous frame).
     trend: f64,
     moving: bool,
+    /// Whether this rectangle is currently lethal (set by `rect_net` in Tier 1 or `rect_lethal`).
+    lethal: bool,
 }
 
 fn read_rects(game: &NativeGame) -> Vec<RectBody> {
@@ -381,6 +416,7 @@ fn read_rects(game: &NativeGame) -> Vec<RectBody> {
                     } else {
                         now[5] > 0.5
                     },
+                    lethal: now[5] > 0.5 || now[4] >= 2.0 - 1e-6,
                 }
             })
             .collect()
@@ -461,29 +497,501 @@ fn collision_threshold() -> f64 {
     })
 }
 
-fn mlp_forward(layers: &[Layer], input: &[f64]) -> f64 {
-    let mut current = input.to_vec();
+#[inline]
+fn sigmoid(x: f64) -> f64 {
+    1.0 / (1.0 + (-x).exp())
+}
+
+#[inline]
+fn apply_activation(sum: f64, is_last: bool, act: Activation) -> f64 {
+    if is_last {
+        sum
+    } else {
+        match act {
+            Activation::Tanh => sum.tanh(),
+            Activation::Relu => sum.max(0.0),
+        }
+    }
+}
+
+fn flatten_layers(layers: &mut [Layer]) {
+    for layer in layers {
+        let in_dim = layer.weights.first().map_or(0, Vec::len);
+        if in_dim > 0 && layer.weights.iter().all(|row| row.len() == in_dim) {
+            let mut flat = Vec::with_capacity(layer.weights.len() * in_dim);
+            for row in &layer.weights {
+                flat.extend_from_slice(row);
+            }
+            layer.flat_weights = flat;
+            layer.in_dim = in_dim;
+        }
+    }
+}
+
+/// Zero-allocation stack-buffered MLP forward pass for widths `<= 64`.
+#[inline]
+fn mlp_forward_vec<const OUT: usize>(layers: &[Layer], input: &[f64]) -> [f64; OUT] {
+    let mut buf_a = [0.0_f64; 64];
+    let mut buf_b = [0.0_f64; 64];
+    let n_in = input.len().min(64);
+    buf_a[..n_in].copy_from_slice(&input[..n_in]);
+    let mut cur_len = n_in;
     let last = layers.len().saturating_sub(1);
     for (index, layer) in layers.iter().enumerate() {
-        let mut next = Vec::with_capacity(layer.bias.len());
-        for (row, bias) in layer.weights.iter().zip(&layer.bias) {
-            let mut sum = *bias;
-            for (weight, value) in row.iter().zip(&current) {
-                sum += weight * value;
+        let is_last = index == last;
+        let act = layer.activation;
+        let out_len = layer.bias.len().min(64);
+        if !layer.flat_weights.is_empty() && layer.in_dim > 0 {
+            let act_in = &buf_a[..cur_len.min(layer.in_dim)];
+            for ((row, &bias), dst) in layer
+                .flat_weights
+                .chunks_exact(layer.in_dim)
+                .zip(layer.bias.iter())
+                .zip(buf_b.iter_mut())
+                .take(out_len)
+            {
+                let mut sum = bias;
+                for (&weight, &val) in row.iter().zip(act_in.iter()) {
+                    sum += weight * val;
+                }
+                *dst = apply_activation(sum, is_last, act);
             }
-            next.push(if index == last { sum } else { sum.tanh() });
+        } else {
+            for ((row, &bias), dst) in layer
+                .weights
+                .iter()
+                .zip(layer.bias.iter())
+                .zip(buf_b.iter_mut())
+                .take(out_len)
+            {
+                let mut sum = bias;
+                for (&weight, &val) in row.iter().zip(buf_a[..cur_len].iter()) {
+                    sum += weight * val;
+                }
+                *dst = apply_activation(sum, is_last, act);
+            }
         }
-        current = next;
+        buf_a[..out_len].copy_from_slice(&buf_b[..out_len]);
+        cur_len = out_len;
     }
-    current.first().copied().unwrap_or(0.0)
+    let mut out = [0.0_f64; OUT];
+    let take = cur_len.min(OUT);
+    out[..take].copy_from_slice(&buf_a[..take]);
+    out
+}
+
+fn mlp_forward(layers: &[Layer], input: &[f64]) -> f64 {
+    mlp_forward_vec::<1>(layers, input)[0]
+}
+
+#[inline]
+fn rect_overlaps_for_rebound(body: &Body, rect: &RectBody) -> bool {
+    body.x + body.vx < rect.x + rect.w
+        && body.x + body.size > rect.x
+        && body.y + body.size > rect.y
+        && body.y + body.vy < rect.y + rect.h
+}
+
+#[inline]
+fn near_arena_wall(body: &Body) -> bool {
+    body.x <= 4.0 || body.x + body.size >= 124.0 || body.y <= 4.0 || body.y + body.size >= 124.0
+}
+
+/// Build the 18-element input vector for [`PhysicsModel`]'s `rebound_net`.
+/// `state` is `[x, y, vx, vy, size]`.
+pub fn rebound_input(
+    state: [f64; 5],
+    inside: bool,
+    rect: Option<[f64; 6]>,
+    game_speed: f64,
+    difficulty: u8,
+) -> [f64; 18] {
+    let [x, y, vx, vy, size] = state;
+    let (has_rect, sl, sr, st, sb, rect_moving, rect_progress) =
+        if let Some([rx, ry, rw, rh, moving, progress]) = rect {
+            (
+                1.0,
+                ((rx - (x + vx)) / 8.0).clamp(-2.0, 2.0),
+                (((x + vx + size) - (rx + rw)) / 8.0).clamp(-2.0, 2.0),
+                ((ry - (y + vy)) / 8.0).clamp(-2.0, 2.0),
+                (((y + vy + size) - (ry + rh)) / 8.0).clamp(-2.0, 2.0),
+                moving,
+                progress / 2.0,
+            )
+        } else {
+            (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        };
+    [
+        vx,
+        vy,
+        if inside { 1.0 } else { 0.0 },
+        (x / 8.0).clamp(-1.0, 2.0),
+        ((128.0 - x - size) / 8.0).clamp(-1.0, 2.0),
+        (y / 8.0).clamp(-1.0, 2.0),
+        ((128.0 - y - size) / 8.0).clamp(-1.0, 2.0),
+        has_rect,
+        sl,
+        sr,
+        st,
+        sb,
+        rect_moving,
+        game_speed / 3.0,
+        if difficulty == 1 { 1.0 } else { 0.0 },
+        if difficulty == 2 { 1.0 } else { 0.0 },
+        if difficulty == 3 { 1.0 } else { 0.0 },
+        rect_progress,
+    ]
+}
+
+#[inline]
+fn apply_rebound_net(
+    layers: &[Layer],
+    body: &mut Body,
+    rect: Option<&RectBody>,
+    game_speed: f64,
+    difficulty: u8,
+) {
+    let rect_arr = rect.map(|r| {
+        [
+            r.x,
+            r.y,
+            r.w,
+            r.h,
+            if r.moving { 1.0 } else { 0.0 },
+            r.progress,
+        ]
+    });
+    let input = rebound_input(
+        [body.x, body.y, body.vx, body.vy, body.size],
+        body.inside,
+        rect_arr,
+        game_speed,
+        difficulty,
+    );
+    let delta = mlp_forward_vec::<2>(layers, &input);
+    body.vx += delta[0];
+    body.vy += delta[1];
+}
+
+#[inline]
+fn eval_rect_net(layers: &[Layer], rect: &RectBody, trend: f64) -> [f64; 6] {
+    let input = [
+        rect.x / 128.0,
+        rect.y / 128.0,
+        rect.w / 128.0,
+        rect.h / 128.0,
+        rect.vx / 4.0,
+        rect.vy / 4.0,
+        rect.vw / 4.0,
+        rect.vh / 4.0,
+        rect.progress / 2.0,
+        trend,
+        if rect.moving { 1.0 } else { 0.0 },
+    ];
+    mlp_forward_vec::<6>(layers, &input)
+}
+
+#[inline]
+fn step_rect_net(rect_net: &[Layer], rect: &mut RectBody) {
+    let out = eval_rect_net(rect_net, rect, rect.trend);
+    rect.vx += out[0];
+    rect.vy += out[1];
+    rect.vw += out[2];
+    rect.vh += out[3];
+    rect.x += rect.vx;
+    rect.y += rect.vy;
+    rect.w = (rect.w + rect.vw).max(0.0);
+    rect.h = (rect.h + rect.vh).max(0.0);
+    rect.progress = (rect.progress + out[4]).max(0.0);
+    rect.trend = if out[4] > 0.005 {
+        1.0
+    } else if out[4] < -0.005 {
+        -1.0
+    } else {
+        0.0
+    };
+    rect.lethal = out[5] > 0.0;
+}
+
+fn preroll_rect_net(
+    rect_net: &[Layer],
+    mut rects: Vec<RectBody>,
+    horizon: u32,
+) -> Vec<Vec<RectBody>> {
+    for rect in &mut rects {
+        rect.lethal = eval_rect_net(rect_net, rect, 0.0)[5] > 0.0;
+    }
+    let mut frames = Vec::with_capacity(horizon as usize + 1);
+    frames.push(rects.clone());
+    for _ in 0..horizon {
+        for rect in &mut rects {
+            step_rect_net(rect_net, rect);
+        }
+        frames.push(rects.clone());
+    }
+    frames
+}
+
+#[inline]
+fn record_lethal_rect_gap_and_overlap(
+    px: f64,
+    py: f64,
+    size: f64,
+    rect: &RectBody,
+    was_lethal: bool,
+    enemies: &[Body],
+    gap: &mut f64,
+    rect_lethal_ov: &mut [bool],
+) {
+    if rect.lethal {
+        *gap = (*gap).min(rect_gap(px, py, size, rect));
+        if !was_lethal && !rect.moving {
+            for (idx, body) in enemies.iter().enumerate() {
+                if !body.blast
+                    && body.x + body.size > rect.x
+                    && body.y + body.size > rect.y
+                    && body.x < rect.x + rect.w
+                    && body.y < rect.y + rect.h
+                {
+                    if let Some(slot) = rect_lethal_ov.get_mut(idx) {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn mark_pair_collisions(model: &PhysicsModel, enemies: &[Body]) -> Vec<bool> {
+    let mut collided = vec![false; enemies.len()];
+    let Some(collision) = &model.collision else {
+        return collided;
+    };
+    let threshold = collision_threshold();
+    let count = enemies.len();
+    for i in 0..count {
+        for j in (i + 1)..count {
+            let (a, b) = (&enemies[i], &enemies[j]);
+            if a.blast || b.blast || a.dying || b.dying || !a.moves || !b.moves {
+                continue;
+            }
+            if !(1.0..=128.0).contains(&a.x) || !(1.0..=128.0).contains(&b.x) {
+                continue;
+            }
+            if (a.x - b.x).hypot(a.y - b.y) > collision.near {
+                continue;
+            }
+            let logit = mlp_forward(&collision.layers, &pair_features(a, b));
+            if sigmoid(logit) > threshold {
+                collided[i] = true;
+                collided[j] = true;
+            }
+        }
+    }
+    collided
+}
+
+fn apply_lifecycle_net(
+    layers: &[Layer],
+    idle_cache: Option<&[[f64; 6]; 16]>,
+    enemies: &mut Vec<Body>,
+    pair_collided: &[bool],
+    rect_lethal_ov: &[bool],
+) {
+    let mut born: Vec<Body> = Vec::new();
+    let mut keep = vec![true; enemies.len()];
+    for (idx, body) in enemies.iter_mut().enumerate() {
+        let pair_c = *pair_collided.get(idx).unwrap_or(&false);
+        let rect_ov = *rect_lethal_ov.get(idx).unwrap_or(&false);
+        let size_int = body.size as usize;
+        let out = if let Some(cache) = idle_cache
+            && !body.blast
+            && !body.dying
+            && !body.collision_delay
+            && !pair_c
+            && !rect_ov
+            && body.kind < 2
+            && (3..=6).contains(&size_int)
+            && body.size == size_int as f64
+        {
+            cache[usize::from(body.growing) * 8 + body.kind * 4 + (size_int - 3)]
+        } else {
+            let input = [
+                body.size / 30.0,
+                if body.growing { 1.0 } else { 0.0 },
+                if body.dying { 1.0 } else { 0.0 },
+                if body.collision_delay { 1.0 } else { 0.0 },
+                body.kind as f64,
+                if body.blast { 1.0 } else { 0.0 },
+                if pair_c { 1.0 } else { 0.0 },
+                if rect_ov { 1.0 } else { 0.0 },
+            ];
+            mlp_forward_vec::<6>(layers, &input)
+        };
+        let next_growing = out[1] > 0.0;
+        let next_alive = out[2] > 0.0;
+        let next_dying = out[3] > 0.0;
+        let next_delay = out[4] > 0.0;
+        let spawn_blast = out[5] > 0.0;
+        let cx = body.x + body.size / 2.0;
+        let cy = body.y + body.size / 2.0;
+        if body.blast {
+            if next_alive {
+                let next_size = (body.size + out[0]).max(0.0);
+                body.size = next_size;
+                body.x = cx - next_size / 2.0;
+                body.y = cy - next_size / 2.0;
+                body.growing = next_growing;
+            } else {
+                keep[idx] = false;
+            }
+        } else if next_alive {
+            body.dying = next_dying;
+            body.collision_delay = next_delay;
+        } else {
+            keep[idx] = false;
+            if spawn_blast {
+                let init_size = out[0].max(0.5);
+                born.push(Body {
+                    x: cx - init_size / 2.0,
+                    y: cy - init_size / 2.0,
+                    vx: 0.0,
+                    vy: 0.0,
+                    size: init_size,
+                    uncertainty: body.uncertainty,
+                    kind: 0,
+                    rate: 1.0,
+                    moves: false,
+                    blast: true,
+                    growing: true,
+                    dying: false,
+                    collision_delay: false,
+                    diagnostic_id: None,
+                    inside: true,
+                });
+            }
+        }
+    }
+    let mut write = 0;
+    for read in 0..enemies.len() {
+        if keep[read] {
+            if write != read {
+                enemies[write] = enemies[read];
+            }
+            write += 1;
+        }
+    }
+    enemies.truncate(write);
+    enemies.extend(born);
 }
 
 impl PhysicsModel {
     pub fn from_json(text: &str) -> Result<Self, String> {
         let mut model: Self = serde_json::from_str(text)
             .map_err(|error| format!("could not parse physics model: {error}"))?;
+        flatten_layers(&mut model.layers);
+        if let Some(collision) = &mut model.collision {
+            flatten_layers(&mut collision.layers);
+        }
+        if let Some(crush) = &mut model.crush {
+            flatten_layers(&mut crush.layers);
+        }
+        if let Some(layers) = &mut model.player_net {
+            flatten_layers(layers);
+        }
+        if let Some(layers) = &mut model.kamikaze_rate_net {
+            flatten_layers(layers);
+        }
+        if let Some(layers) = &mut model.rebound_net {
+            flatten_layers(layers);
+        }
+        if let Some(layers) = &mut model.lifecycle_net {
+            flatten_layers(layers);
+            let mut cache = [[0.0_f64; 6]; 16];
+            for growing in 0..2 {
+                for kind in 0..2 {
+                    for sz_idx in 0..4 {
+                        let size = (sz_idx + 3) as f64;
+                        cache[growing * 8 + kind * 4 + sz_idx] = mlp_forward_vec::<6>(
+                            layers,
+                            &[
+                                size / 30.0,
+                                growing as f64,
+                                0.0,
+                                0.0,
+                                kind as f64,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
+                        );
+                    }
+                }
+            }
+            model.lifecycle_idle_cache = Some(cache);
+        }
+        if let Some(layers) = &mut model.rect_net {
+            flatten_layers(layers);
+        }
         model.table = Some(model.build_table());
         Ok(model)
+    }
+
+    /// Learned scalar dissipation rate `gamma`.
+    pub fn gamma_val(&self) -> f64 {
+        self.gamma
+    }
+
+    /// Evaluate the learned force table on an enemy-player offset `(dx, dy)` and `kind`.
+    pub fn eval_force(&self, dx: f64, dy: f64, kind: usize) -> (f64, f64) {
+        self.force_fast(dx, dy, kind)
+    }
+
+    /// Evaluate whether the loaded pair-collision MLP predicts a collision on two enemy states
+    /// (`[x, y, vx, vy, size, kind, rate]`).
+    pub fn eval_pair_collision(&self, a: [f64; 7], b: [f64; 7]) -> bool {
+        let Some(collision) = &self.collision else {
+            return false;
+        };
+        if (a[0] - b[0]).hypot(a[1] - b[1]) > collision.near {
+            return false;
+        }
+        let body_a = Body {
+            x: a[0],
+            y: a[1],
+            vx: a[2],
+            vy: a[3],
+            size: a[4],
+            uncertainty: 0.0,
+            kind: a[5] as usize,
+            rate: a[6],
+            moves: true,
+            blast: false,
+            growing: false,
+            dying: false,
+            collision_delay: false,
+            diagnostic_id: None,
+            inside: true,
+        };
+        let body_b = Body {
+            x: b[0],
+            y: b[1],
+            vx: b[2],
+            vy: b[3],
+            size: b[4],
+            uncertainty: 0.0,
+            kind: b[5] as usize,
+            rate: b[6],
+            moves: true,
+            blast: false,
+            growing: false,
+            dying: false,
+            collision_delay: false,
+            diagnostic_id: None,
+            inside: true,
+        };
+        let logit = mlp_forward(&collision.layers, &pair_features(&body_a, &body_b));
+        sigmoid(logit) > collision_threshold()
     }
 
     /// Sample the network's force on the grid, on all cores.
@@ -1179,6 +1687,18 @@ fn rollout(
     horizon: u32,
     snapshot_at: u32,
 ) -> Rollout {
+    rollout_inner(model, game, bodies, directions, horizon, snapshot_at, None)
+}
+
+fn rollout_inner(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    bodies: &[Body],
+    directions: &[(f64, f64)],
+    horizon: u32,
+    snapshot_at: u32,
+    pre_rects: Option<&[Vec<RectBody>]>,
+) -> Rollout {
     let player = game.player();
     let size = player.size.to_double();
     let (mut px, mut py) = (player.x.to_double(), player.y.to_double());
@@ -1192,7 +1712,19 @@ fn rollout(
         let view = game.privileged_view();
         Some(view.speed.to_double() * view.freeze_rate.to_double())
     };
-    let mut rects = read_rects(game);
+    let mut rects = if pre_rects.is_some() {
+        Vec::new()
+    } else {
+        let mut r = read_rects(game);
+        if let Some(rect_net) = &model.rect_net {
+            for rect in &mut r {
+                rect.lethal = eval_rect_net(rect_net, rect, 0.0)[5] > 0.0;
+            }
+        }
+        r
+    };
+    let game_speed = game.privileged_view().speed.to_double();
+    let difficulty = game.difficulty();
     let law = model.rect.map(|mut law| {
         static RECT_RULES: OnceLock<bool> = OnceLock::new();
         if !*RECT_RULES.get_or_init(|| std::env::var("HNN_RECT_RULES").as_deref() != Ok("0")) {
@@ -1202,7 +1734,9 @@ fn rollout(
         law
     });
     let speeds = law.map_or((0.0, 0.0), |law| model.bounce_speeds(game, &law, bodies));
-    let rect_count = rects.len();
+    let rect_count = pre_rects
+        .and_then(|frames| frames.first())
+        .map_or(rects.len(), Vec::len);
     let mut cost = 0.0;
     let mut clearance = f64::INFINITY;
     let mut first_hit = None;
@@ -1213,11 +1747,20 @@ fn rollout(
 
     for frame in 1..=horizon {
         // The engine checks for a hit first, then moves the player, then moves the enemies.
-        let rect_hit = law.is_some_and(|law| {
-            rects
-                .iter()
-                .any(|rect| rect_lethal(rect, &law) && rect_hits(px, py, size, rect))
-        });
+        let cur_rects: &[RectBody] = if let Some(pre) = pre_rects {
+            &pre[(frame - 1) as usize]
+        } else {
+            &rects
+        };
+        let rect_hit = if model.rect_net.is_some() {
+            cur_rects.iter().any(|rect| rect.lethal && rect_hits(px, py, size, rect))
+        } else {
+            law.is_some_and(|law| {
+                cur_rects
+                    .iter()
+                    .any(|rect| rect_lethal(rect, &law) && rect_hits(px, py, size, rect))
+            })
+        };
         if rect_hit || enemies.iter().any(|body| hits(px, py, size, body)) {
             cost += 5_000.0 - 50.0 * f64::from(frame);
             clearance = 0.0;
@@ -1229,10 +1772,45 @@ fn rollout(
             .or_else(|| directions.last())
             .copied()
             .unwrap_or((0.0, 0.0));
-        pvx = 0.8 * pvx + 0.5 * direction.0;
-        pvy = 0.8 * pvy + 0.5 * direction.1;
-        px = (px + pvx).clamp(2.0, 125.0);
-        py = (py + pvy).clamp(2.0, 125.0);
+        if let Some(player_net) = &model.player_net {
+            let axis_shared = player_net
+                .first()
+                .and_then(|layer| layer.weights.first())
+                .is_some_and(|row| row.len() == 3);
+            if axis_shared {
+                let dx = mlp_forward_vec::<2>(
+                    player_net,
+                    &[(px - 64.0) / 64.0, pvx / 3.0, direction.0],
+                );
+                let dy = mlp_forward_vec::<2>(
+                    player_net,
+                    &[(py - 64.0) / 64.0, pvy / 3.0, direction.1],
+                );
+                px += dx[0];
+                pvx += dx[1];
+                py += dy[0];
+                pvy += dy[1];
+            } else {
+                let input = [
+                    (px - 64.0) / 64.0,
+                    (py - 64.0) / 64.0,
+                    pvx / 3.0,
+                    pvy / 3.0,
+                    direction.0,
+                    direction.1,
+                ];
+                let delta = mlp_forward_vec::<4>(player_net, &input);
+                px += delta[0];
+                py += delta[1];
+                pvx += delta[2];
+                pvy += delta[3];
+            }
+        } else {
+            pvx = 0.8 * pvx + 0.5 * direction.0;
+            pvy = 0.8 * pvy + 0.5 * direction.1;
+            px = (px + pvx).clamp(2.0, 125.0);
+            py = (py + pvy).clamp(2.0, 125.0);
+        }
         // Expected cost of standing where a new enemy is likely to appear.
         if let Some(spawn) = &model.spawn {
             for point in &spawn.points {
@@ -1257,35 +1835,68 @@ fn rollout(
                 }
             }
             if body.moves {
-                if body.kind == 1 && let (Some(law), Some(global)) = (model.kamikaze_rate, global_rate) {
-                    if (body.x - px).hypot(body.y - py) <= law.radius {
-                        body.rate -= law.step * global;
-                    } else if body.rate < global {
-                        body.rate += law.step * global;
-                    } else {
-                        body.rate = global;
+                if body.kind == 1 {
+                    if let (Some(rate_net), Some(global)) = (&model.kamikaze_rate_net, global_rate)
+                        && global > 1e-6
+                    {
+                        let dx_abs = (body.x - px).abs();
+                        let dy_abs = (body.y - py).abs();
+                        let dist = dx_abs.hypot(dy_abs);
+                        let input = [
+                            dx_abs / 64.0,
+                            dy_abs / 64.0,
+                            dist / 64.0,
+                            body.rate / global,
+                            1.0,
+                        ];
+                        let dr_rel = mlp_forward_vec::<1>(rate_net, &input)[0];
+                        body.rate = (body.rate + global * dr_rel).max(0.0);
+                    } else if let (Some(law), Some(global)) = (model.kamikaze_rate, global_rate) {
+                        if (body.x - px).hypot(body.y - py) <= law.radius {
+                            body.rate -= law.step * global;
+                        } else if body.rate < global {
+                            body.rate += law.step * global;
+                        } else {
+                            body.rate = global;
+                        }
                     }
                 }
                 let (fx, fy) = model.force_fast(body.x - px, body.y - py, body.kind);
                 body.vx += fx - model.gamma * body.vx;
                 body.vy += fy - model.gamma * body.vy;
-                if let Some(law) = &law {
-                    for rect in &rects {
-                        bounce_off(body, rect, law, speeds);
+                if let Some(rebound_net) = &model.rebound_net {
+                    for rect in cur_rects {
+                        let is_lethal = if model.rect_net.is_some() {
+                            rect.lethal
+                        } else {
+                            law.is_some_and(|l| rect_lethal(rect, &l))
+                        };
+                        if is_lethal && rect_overlaps_for_rebound(body, rect) {
+                            apply_rebound_net(rebound_net, body, Some(rect), game_speed, difficulty);
+                        }
                     }
-                }
-                // Arena edge: an enemy that has entered turns around at the edge. The test uses
-                // the position before this frame's move. Speed is kept; only the sign flips.
-                if body.inside {
-                    if body.y >= 129.0 - body.size {
-                        body.vy = -body.vy.abs();
-                    } else if body.y <= -2.0 {
-                        body.vy = body.vy.abs();
+                    if body.inside && near_arena_wall(body) {
+                        apply_rebound_net(rebound_net, body, None, game_speed, difficulty);
                     }
-                    if body.x >= 129.0 - body.size {
-                        body.vx = -body.vx.abs();
-                    } else if body.x <= -2.0 {
-                        body.vx = body.vx.abs();
+                } else {
+                    if let Some(law) = &law {
+                        for rect in cur_rects {
+                            bounce_off(body, rect, law, speeds);
+                        }
+                    }
+                    // Arena edge: an enemy that has entered turns around at the edge. The test uses
+                    // the position before this frame's move. Speed is kept; only the sign flips.
+                    if body.inside {
+                        if body.y >= 129.0 - body.size {
+                            body.vy = -body.vy.abs();
+                        } else if body.y <= -2.0 {
+                            body.vy = body.vy.abs();
+                        }
+                        if body.x >= 129.0 - body.size {
+                            body.vx = -body.vx.abs();
+                        } else if body.x <= -2.0 {
+                            body.vx = body.vx.abs();
+                        }
                     }
                 }
                 body.x += body.rate * body.vx;
@@ -1297,8 +1908,19 @@ fn rollout(
                 body.vx -= model.gamma * body.vx;
                 body.vy -= model.gamma * body.vy;
                 // Lethal rectangles push explosions away like any other enemy (seen in replays).
-                if let Some(law) = &law {
-                    for rect in &rects {
+                if let Some(rebound_net) = &model.rebound_net {
+                    for rect in cur_rects {
+                        let is_lethal = if model.rect_net.is_some() {
+                            rect.lethal
+                        } else {
+                            law.is_some_and(|l| rect_lethal(rect, &l))
+                        };
+                        if is_lethal && rect_overlaps_for_rebound(body, rect) {
+                            apply_rebound_net(rebound_net, body, Some(rect), game_speed, difficulty);
+                        }
+                    }
+                } else if let Some(law) = &law {
+                    for rect in cur_rects {
                         bounce_off(body, rect, law, speeds);
                     }
                 }
@@ -1307,96 +1929,182 @@ fn rollout(
             }
             gap = gap.min(box_clearance(px, py, size, body.x, body.y, body.size));
         }
-        apply_events(model, &mut enemies);
-        if let Some(law) = law {
-            for rect in &mut rects {
-                if let Some(target) = law.narrow_target.filter(|_| rect.moving) {
-                    if (rect.w - 24.0).abs() < 0.01 && (rect.h - 64.0).abs() < 0.01 {
-                        rect.vy = if target == rect.y { 0.0 } else { (target - rect.y).signum() * rect.vy.abs() };
-                    } else if (rect.w - 64.0).abs() < 0.01 && (rect.h - 24.0).abs() < 0.01 {
-                        rect.vx = if target == rect.x { 0.0 } else { (target - rect.x).signum() * rect.vx.abs() };
-                    }
-                }
-                rect.x += rect.vx;
-                rect.y += rect.vy;
-                if law.size_oscillation {
-                    if rect.oscillating[0] { rect.vw = -rect.vw; }
-                    if rect.oscillating[1] { rect.vh = -rect.vh; }
-                }
-                rect.w = (rect.w + rect.vw).max(0.0);
-                rect.h = (rect.h + rect.vh).max(0.0);
-                if let (true, Some(crush)) = (rect.moving, &model.crush) {
-                    for body in enemies.iter_mut().filter(|body| !body.blast && !body.dying) {
-                        let (ox, oy) = (
-                            (body.x + body.size).min(rect.x + rect.w) - body.x.max(rect.x),
-                            (body.y + body.size).min(rect.y + rect.h) - body.y.max(rect.y),
-                        );
-                        if ox <= 0.0 || oy <= 0.0 || !body.moves {
-                            continue;
-                        }
-                        let wall = body
-                            .x
-                            .min(body.y)
-                            .min(128.0 - body.x - body.size)
-                            .min(128.0 - body.y - body.size);
-                        let input = [
-                            ox / 4.0,
-                            oy / 4.0,
-                            ox.min(oy) / 4.0,
-                            rect.vx,
-                            rect.vy,
-                            rect.vw,
-                            rect.vh,
-                            rect.w / 64.0,
-                            rect.h / 64.0,
-                            body.size / 4.0,
-                            body.kind as f64,
-                            body.vx * body.rate,
-                            body.vy * body.rate,
-                            wall / 16.0,
-                        ];
-                        let scaled: Vec<f64> = input
-                            .iter()
-                            .zip(crush.mean.iter().zip(&crush.std))
-                            .map(|(value, (mean, std))| (value - mean) / std)
-                            .collect();
-                        let logit = mlp_forward(&crush.layers, &scaled);
-                        if 1.0 / (1.0 + (-logit).exp()) > crush_threshold() {
-                            body.dying = true;
+        if model.lifecycle_net.is_none() && model.rect_net.is_none() {
+            apply_events(model, &mut enemies);
+            if let Some(law) = law {
+                for rect in &mut rects {
+                    if let Some(target) = law.narrow_target.filter(|_| rect.moving) {
+                        if (rect.w - 24.0).abs() < 0.01 && (rect.h - 64.0).abs() < 0.01 {
+                            rect.vy = if target == rect.y { 0.0 } else { (target - rect.y).signum() * rect.vy.abs() };
+                        } else if (rect.w - 64.0).abs() < 0.01 && (rect.h - 24.0).abs() < 0.01 {
+                            rect.vx = if target == rect.x { 0.0 } else { (target - rect.x).signum() * rect.vx.abs() };
                         }
                     }
-                }
-                let was_lethal = rect_lethal(rect, &law);
-                if law.lethal_frames > 0 && !rect.moving && rect.lethal_age.is_some_and(|age| age >= law.lethal_frames) {
-                    rect.trend = -1.0;
-                }
-                rect.progress =
-                    (rect.progress + rect.trend * law.sh_step).clamp(0.0, law.lethal_at);
-                if !rect.moving && rect.progress >= law.lethal_at - 1e-6 {
-                    rect.lethal_age = if was_lethal { rect.lethal_age.map(|age| age + 1) } else { Some(1) };
-                } else {
-                    rect.lethal_age = None;
-                }
-                if rect_lethal(rect, &law) {
-                    gap = gap.min(rect_gap(px, py, size, rect));
-                    // Measured from data: when a static rectangle turns lethal, 46 of 47
-                    // enemies inside it were flagged dying on the next frame.
-                    if !was_lethal && !rect.moving {
-                        for body in enemies.iter_mut().filter(|body| !body.blast) {
-                            if body.x + body.size > rect.x
-                                && body.y + body.size > rect.y
-                                && body.x < rect.x + rect.w
-                                && body.y < rect.y + rect.h
-                            {
+                    rect.x += rect.vx;
+                    rect.y += rect.vy;
+                    if law.size_oscillation {
+                        if rect.oscillating[0] { rect.vw = -rect.vw; }
+                        if rect.oscillating[1] { rect.vh = -rect.vh; }
+                    }
+                    rect.w = (rect.w + rect.vw).max(0.0);
+                    rect.h = (rect.h + rect.vh).max(0.0);
+                    if let (true, Some(crush)) = (rect.moving, &model.crush) {
+                        for body in enemies.iter_mut().filter(|body| !body.blast && !body.dying) {
+                            let (ox, oy) = (
+                                (body.x + body.size).min(rect.x + rect.w) - body.x.max(rect.x),
+                                (body.y + body.size).min(rect.y + rect.h) - body.y.max(rect.y),
+                            );
+                            if ox <= 0.0 || oy <= 0.0 || !body.moves {
+                                continue;
+                            }
+                            let wall = body
+                                .x
+                                .min(body.y)
+                                .min(128.0 - body.x - body.size)
+                                .min(128.0 - body.y - body.size);
+                            let input = [
+                                ox / 4.0,
+                                oy / 4.0,
+                                ox.min(oy) / 4.0,
+                                rect.vx,
+                                rect.vy,
+                                rect.vw,
+                                rect.vh,
+                                rect.w / 64.0,
+                                rect.h / 64.0,
+                                body.size / 4.0,
+                                body.kind as f64,
+                                body.vx * body.rate,
+                                body.vy * body.rate,
+                                wall / 16.0,
+                            ];
+                            let scaled: Vec<f64> = input
+                                .iter()
+                                .zip(crush.mean.iter().zip(&crush.std))
+                                .map(|(value, (mean, std))| (value - mean) / std)
+                                .collect();
+                            let logit = mlp_forward(&crush.layers, &scaled);
+                            if 1.0 / (1.0 + (-logit).exp()) > crush_threshold() {
                                 body.dying = true;
+                            }
+                        }
+                    }
+                    let was_lethal = rect_lethal(rect, &law);
+                    if law.lethal_frames > 0 && !rect.moving && rect.lethal_age.is_some_and(|age| age >= law.lethal_frames) {
+                        rect.trend = -1.0;
+                    }
+                    rect.progress =
+                        (rect.progress + rect.trend * law.sh_step).clamp(0.0, law.lethal_at);
+                    if !rect.moving && rect.progress >= law.lethal_at - 1e-6 {
+                        rect.lethal_age = if was_lethal { rect.lethal_age.map(|age| age + 1) } else { Some(1) };
+                    } else {
+                        rect.lethal_age = None;
+                    }
+                    if rect_lethal(rect, &law) {
+                        gap = gap.min(rect_gap(px, py, size, rect));
+                        // Measured from data: when a static rectangle turns lethal, 46 of 47
+                        // enemies inside it were flagged dying on the next frame.
+                        if !was_lethal && !rect.moving {
+                            for body in enemies.iter_mut().filter(|body| !body.blast) {
+                                if body.x + body.size > rect.x
+                                    && body.y + body.size > rect.y
+                                    && body.x < rect.x + rect.w
+                                    && body.y < rect.y + rect.h
+                                {
+                                    body.dying = true;
+                                }
                             }
                         }
                     }
                 }
             }
+        } else {
+            let pair_collided = mark_pair_collisions(model, &enemies);
+            let mut rect_lethal_ov = vec![false; enemies.len()];
+            if let Some(pre) = pre_rects {
+                let prev_rects = &pre[(frame - 1) as usize];
+                let next_rects = &pre[frame as usize];
+                for (prev, rect) in prev_rects.iter().zip(next_rects.iter()) {
+                    record_lethal_rect_gap_and_overlap(
+                        px,
+                        py,
+                        size,
+                        rect,
+                        prev.lethal,
+                        &enemies,
+                        &mut gap,
+                        &mut rect_lethal_ov,
+                    );
+                }
+            } else if let Some(rect_net) = &model.rect_net {
+                for rect in &mut rects {
+                    let was_lethal = rect.lethal;
+                    step_rect_net(rect_net, rect);
+                    record_lethal_rect_gap_and_overlap(
+                        px,
+                        py,
+                        size,
+                        rect,
+                        was_lethal,
+                        &enemies,
+                        &mut gap,
+                        &mut rect_lethal_ov,
+                    );
+                }
+            } else if let Some(law) = law {
+                for rect in &mut rects {
+                    if let Some(target) = law.narrow_target.filter(|_| rect.moving) {
+                        if (rect.w - 24.0).abs() < 0.01 && (rect.h - 64.0).abs() < 0.01 {
+                            rect.vy = if target == rect.y { 0.0 } else { (target - rect.y).signum() * rect.vy.abs() };
+                        } else if (rect.w - 64.0).abs() < 0.01 && (rect.h - 24.0).abs() < 0.01 {
+                            rect.vx = if target == rect.x { 0.0 } else { (target - rect.x).signum() * rect.vx.abs() };
+                        }
+                    }
+                    rect.x += rect.vx;
+                    rect.y += rect.vy;
+                    rect.w = (rect.w + rect.vw).max(0.0);
+                    rect.h = (rect.h + rect.vh).max(0.0);
+                    let was_lethal = rect_lethal(rect, &law);
+                    rect.progress =
+                        (rect.progress + rect.trend * law.sh_step).clamp(0.0, law.lethal_at);
+                    rect.lethal = rect_lethal(rect, &law);
+                    if rect.lethal {
+                        gap = gap.min(rect_gap(px, py, size, rect));
+                        if !was_lethal && !rect.moving {
+                            for (idx, body) in enemies.iter().enumerate() {
+                                if !body.blast
+                                    && body.x + body.size > rect.x
+                                    && body.y + body.size > rect.y
+                                    && body.x < rect.x + rect.w
+                                    && body.y < rect.y + rect.h
+                                {
+                                    rect_lethal_ov[idx] = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(lifecycle_net) = &model.lifecycle_net {
+                apply_lifecycle_net(
+                    lifecycle_net,
+                    model.lifecycle_idle_cache.as_ref(),
+                    &mut enemies,
+                    &pair_collided,
+                    &rect_lethal_ov,
+                );
+            } else {
+                for (idx, body) in enemies.iter_mut().enumerate() {
+                    if !body.blast && rect_lethal_ov[idx] {
+                        body.dying = true;
+                    }
+                }
+                apply_events(model, &mut enemies);
+            }
         }
         if frame == snapshot_at {
-            snapshot_rects = rects.iter().map(|rect| [rect.x, rect.y, rect.w, rect.h, rect.progress, if rect.moving { 1.0 } else { 0.0 }]).collect();
+            let snap_rects = pre_rects.map_or(rects.as_slice(), |pre| &pre[frame as usize]);
+            snapshot_rects = snap_rects.iter().map(|rect| [rect.x, rect.y, rect.w, rect.h, rect.progress, if rect.moving { 1.0 } else { 0.0 }]).collect();
             snapshot_ids = enemies.iter().map(|body| body.diagnostic_id).collect();
             snapshot = enemies
                 .iter()
@@ -1550,10 +2258,23 @@ fn choose_from_bodies(
     bodies: &[Body],
     horizon: u32,
 ) -> (Action, [f64; 9]) {
+    let pre_rects = model
+        .rect_net
+        .as_deref()
+        .map(|rect_net| preroll_rect_net(rect_net, read_rects(game), horizon));
     let mut costs = [0.0; 9];
     let mut best = 0;
     for (index, direction) in DIRECTIONS.iter().enumerate() {
-        costs[index] = rollout(model, game, bodies, &[*direction], horizon, 0).cost;
+        costs[index] = rollout_inner(
+            model,
+            game,
+            bodies,
+            &[*direction],
+            horizon,
+            0,
+            pre_rects.as_deref(),
+        )
+        .cost;
         if index == 0 {
             costs[index] += 0.25;
         }
@@ -1631,6 +2352,9 @@ mod tests {
             bias: (0..outputs)
                 .map(|row| (row as f64 * 0.11 + seed).cos() * 0.1)
                 .collect(),
+            activation: Activation::Tanh,
+            flat_weights: Vec::new(),
+            in_dim: 0,
         };
         let mut model = PhysicsModel {
             layers: vec![layer(7, 12, 0.1), layer(12, 12, 0.7), layer(12, 1, 1.3)],
@@ -1643,7 +2367,13 @@ mod tests {
             crush: None,
             spawn: None,
             bounce_curve: std::collections::HashMap::new(),
+            player_net: None,
+            kamikaze_rate_net: None,
+            rebound_net: None,
+            lifecycle_net: None,
+            rect_net: None,
             table: None,
+            lifecycle_idle_cache: None,
         };
         model.table = Some(model.build_table());
         model
@@ -1665,5 +2395,179 @@ mod tests {
             }
         }
         assert!(worst < 2e-4, "table differs from the network by {worst}");
+    }
+
+    #[test]
+    fn tier1_zero_alloc_mlp_matches_legacy_forward() {
+        let layers = vec![
+            Layer {
+                weights: vec![vec![0.4, -0.3, 0.2], vec![-0.1, 0.5, 0.7]],
+                bias: vec![0.1, -0.2],
+                activation: Activation::Tanh,
+                flat_weights: Vec::new(),
+                in_dim: 0,
+            },
+            Layer {
+                weights: vec![vec![0.6, -0.8]],
+                bias: vec![0.05],
+                activation: Activation::Tanh,
+                flat_weights: Vec::new(),
+                in_dim: 0,
+            },
+        ];
+        let input = [0.25, -0.5, 0.75];
+        let mut cur = input.to_vec();
+        for (idx, l) in layers.iter().enumerate() {
+            let mut nxt = Vec::new();
+            for (row, b) in l.weights.iter().zip(&l.bias) {
+                let s: f64 = *b + row.iter().zip(&cur).map(|(w, v)| w * v).sum::<f64>();
+                nxt.push(if idx + 1 == layers.len() { s } else { s.tanh() });
+            }
+            cur = nxt;
+        }
+        assert!((mlp_forward(&layers, &input) - cur[0]).abs() < 1e-12);
+    }
+
+    #[test]
+    fn tier1_optional_nets_parse_and_rollout_without_hardcoded_laws() {
+        let zero_layer = |ins: usize, outs: usize| {
+            serde_json::json!({
+                "weights": vec![vec![0.0; ins]; outs],
+                "bias": vec![0.0; outs],
+            })
+        };
+        let payload = serde_json::json!({
+            "layers": [
+                zero_layer(7, 8),
+                zero_layer(8, 1),
+            ],
+            "gamma": 0.01,
+            "player_net": [zero_layer(3, 8), zero_layer(8, 2)],
+            "kamikaze_rate_net": [zero_layer(5, 8), zero_layer(8, 1)],
+            "rebound_net": [zero_layer(18, 8), zero_layer(8, 2)],
+            "lifecycle_net": [zero_layer(8, 8), zero_layer(8, 6)],
+            "rect_net": [zero_layer(11, 8), zero_layer(8, 6)],
+        });
+        let parsed = PhysicsModel::from_json(&payload.to_string()).expect("tier1 json");
+        assert!(parsed.player_net.is_some());
+        assert!(parsed.kamikaze_rate_net.is_some());
+        assert!(parsed.rebound_net.is_some());
+        assert!(parsed.lifecycle_net.is_some());
+        assert!(parsed.rect_net.is_some());
+        assert!(parsed.rect.is_none());
+        assert!(parsed.blast.is_none());
+        assert!(parsed.kamikaze_acceleration.is_none());
+        assert!(parsed.kamikaze_rate.is_none());
+        assert!(parsed.bounce_curve.is_empty());
+
+        let mut game = dodge_core::NativeGame::new(dodge_core::NativeConfig {
+            seed: 9,
+            patterns_enabled: true,
+            ..dodge_core::NativeConfig::new(9)
+        });
+        crate::start_game(&mut game).expect("start");
+        let (_action, costs) = choose(&parsed, &game, 12);
+        assert!(costs.iter().all(|c| c.is_finite()));
+    }
+
+    #[test]
+    fn tier1_relu_activation_matches_exact_piecewise_linear() {
+        let json = serde_json::json!([
+            {
+                "weights": [[1.0, -2.0], [-1.0, 0.5]],
+                "bias": [0.5, -0.25],
+                "activation": "relu"
+            },
+            {
+                "weights": [[2.0, -3.0]],
+                "bias": [0.1]
+            }
+        ]);
+        let layers: Vec<Layer> = serde_json::from_value(json).expect("relu layers");
+        assert_eq!(layers[0].activation, Activation::Relu);
+        assert_eq!(layers[1].activation, Activation::Tanh);
+
+        // Input [1.0, 0.0]: pre0 = [1.5, -1.25] -> relu [1.5, 0.0] -> out = 2*1.5 + 0.1 = 3.1
+        let out_a = mlp_forward_vec::<1>(&layers, &[1.0, 0.0]);
+        assert!((out_a[0] - 3.1).abs() < 1e-12);
+
+        // Input [-2.0, 1.0]: pre0 = [-3.5, 2.25] -> relu [0.0, 2.25] -> out = -3*2.25 + 0.1 = -6.65
+        let out_b = mlp_forward_vec::<1>(&layers, &[-2.0, 1.0]);
+        assert!((out_b[0] - (-6.65)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn tier1_flattened_and_lifecycle_cache_are_bit_identical() {
+        let seeded_layer = |ins: usize, outs: usize, phase: f64| {
+            serde_json::json!({
+                "weights": (0..outs)
+                    .map(|r| (0..ins).map(|c| ((r * 13 + c * 7) as f64 * 0.29 + phase).sin() * 0.4).collect::<Vec<_>>())
+                    .collect::<Vec<_>>(),
+                "bias": (0..outs).map(|r| (r as f64 * 0.17 + phase).cos() * 0.2).collect::<Vec<_>>(),
+            })
+        };
+        let payload = serde_json::json!({
+            "layers": [seeded_layer(7, 8, 0.1), seeded_layer(8, 1, 0.2)],
+            "gamma": 0.01,
+            "player_net": [seeded_layer(3, 8, 0.15), seeded_layer(8, 2, 0.25)],
+            "kamikaze_rate_net": [seeded_layer(5, 8, 0.35), seeded_layer(8, 1, 0.45)],
+            "rebound_net": [seeded_layer(18, 8, 0.55), seeded_layer(8, 2, 0.65)],
+            "lifecycle_net": [seeded_layer(8, 12, 0.3), seeded_layer(12, 6, 0.5)],
+            "rect_net": [seeded_layer(11, 8, 0.7), seeded_layer(8, 6, 0.9)],
+        });
+        let parsed = PhysicsModel::from_json(&payload.to_string()).expect("parsed model");
+        let lc_flat = parsed.lifecycle_net.as_ref().expect("lifecycle_net");
+        let mut lc_unflat = lc_flat.clone();
+        for layer in &mut lc_unflat {
+            layer.flat_weights.clear();
+            layer.in_dim = 0;
+        }
+
+        let probe = [0.1, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+        let out_flat = mlp_forward_vec::<6>(lc_flat, &probe);
+        let out_unflat = mlp_forward_vec::<6>(&lc_unflat, &probe);
+        for (a, b) in out_flat.iter().zip(out_unflat.iter()) {
+            assert!((a - b).abs() < 1e-15);
+        }
+
+        let cache = parsed.lifecycle_idle_cache.expect("lifecycle_idle_cache");
+        for growing in 0..2 {
+            for kind in 0..2 {
+                for sz_idx in 0..4 {
+                    let size = (sz_idx + 3) as f64;
+                    let live = mlp_forward_vec::<6>(
+                        lc_flat,
+                        &[size / 30.0, growing as f64, 0.0, 0.0, kind as f64, 0.0, 0.0, 0.0],
+                    );
+                    assert_eq!(cache[growing * 8 + kind * 4 + sz_idx], live);
+                }
+            }
+        }
+
+        let mut game = dodge_core::NativeGame::new(dodge_core::NativeConfig {
+            seed: 42,
+            patterns_enabled: true,
+            ..dodge_core::NativeConfig::new(42)
+        });
+        crate::start_game(&mut game).expect("start");
+        let mut prev = Vec::new();
+        for _ in 0..400 {
+            set_history(prev);
+            prev = rect_snapshot(&game);
+            if !prev.is_empty() {
+                break;
+            }
+            if game.advance_frame_headless(0).expect("step").dead {
+                break;
+            }
+        }
+        let bodies = read_bodies(&parsed, &game);
+        let pre = preroll_rect_net(parsed.rect_net.as_ref().unwrap(), read_rects(&game), 18);
+        let r_live = rollout_inner(&parsed, &game, &bodies, &[(1.0, 0.0)], 18, 9, None);
+        let r_pre = rollout_inner(&parsed, &game, &bodies, &[(1.0, 0.0)], 18, 9, Some(&pre));
+        assert_eq!(r_live.cost.to_bits(), r_pre.cost.to_bits());
+        assert_eq!(r_live.first_hit, r_pre.first_hit);
+        assert_eq!(r_live.snapshot, r_pre.snapshot);
+        assert_eq!(r_live.snapshot_rects, r_pre.snapshot_rects);
     }
 }

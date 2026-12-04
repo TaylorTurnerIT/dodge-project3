@@ -1,0 +1,255 @@
+{
+  "rows": 5220,
+  "summary": [
+    {
+      "situation": "all",
+      "horizon": 4,
+      "cases": 5220,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "all",
+      "horizon": 8,
+      "cases": 5220,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "all",
+      "horizon": 12,
+      "cases": 5220,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "all",
+      "horizon": 24,
+      "cases": 5220,
+      "engine_hits": 82,
+      "model_hits": 98,
+      "precision": 0.8367346938775511,
+      "recall": 1.0,
+      "first_hit_mae": 0.0
+    },
+    {
+      "situation": "all",
+      "horizon": 36,
+      "cases": 5220,
+      "engine_hits": 357,
+      "model_hits": 365,
+      "precision": 0.9726027397260274,
+      "recall": 0.9943977591036415,
+      "first_hit_mae": 0.09014084507042254
+    },
+    {
+      "situation": "near wall",
+      "horizon": 4,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near wall",
+      "horizon": 8,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near wall",
+      "horizon": 12,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near wall",
+      "horizon": 24,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near wall",
+      "horizon": 36,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near rectangle",
+      "horizon": 4,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near rectangle",
+      "horizon": 8,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near rectangle",
+      "horizon": 12,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near rectangle",
+      "horizon": 24,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "near rectangle",
+      "horizon": 36,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "enemy contact",
+      "horizon": 4,
+      "cases": 2088,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "enemy contact",
+      "horizon": 8,
+      "cases": 2088,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "enemy contact",
+      "horizon": 12,
+      "cases": 2088,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "enemy contact",
+      "horizon": 24,
+      "cases": 2088,
+      "engine_hits": 82,
+      "model_hits": 98,
+      "precision": 0.8367346938775511,
+      "recall": 1.0,
+      "first_hit_mae": 0.0
+    },
+    {
+      "situation": "enemy contact",
+      "horizon": 36,
+      "cases": 2088,
+      "engine_hits": 284,
+      "model_hits": 293,
+      "precision": 0.9658703071672355,
+      "recall": 0.9964788732394366,
+      "first_hit_mae": 0.10247349823321555
+    },
+    {
+      "situation": "kamikaze near",
+      "horizon": 4,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "kamikaze near",
+      "horizon": 8,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "kamikaze near",
+      "horizon": 12,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "kamikaze near",
+      "horizon": 24,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    },
+    {
+      "situation": "kamikaze near",
+      "horizon": 36,
+      "cases": 0,
+      "engine_hits": 0,
+      "model_hits": 0,
+      "precision": null,
+      "recall": null,
+      "first_hit_mae": null
+    }
+  ]
+}

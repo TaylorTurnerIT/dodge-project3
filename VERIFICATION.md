@@ -2,7 +2,8 @@
 
 ## Environment and pinned versions
 
-- **Machine and OS:** Apple Silicon (`arm64`), macOS `27.0.1` (build `26A434`)
+- **Primary machine and OS:** Apple Silicon (`arm64`), macOS `27.0.1` (build `26A434`)
+- **Remote Tier 1 compute host (`homelab`):** `Intel(R) Xeon(R) CPU X5675 @ 3.07GHz` (`12` vCPUs under QEMU `pc-q35-10.1`), `NixOS x86_64`, `rustc 1.97.1`, `Python 3.12.8`, `torch 2.5.1`, `numpy 1.26.4`, `pytest 8.3.3`
 - **Rust toolchain (`rust-toolchain.toml`):** `rustc 1.97.1 (8bab26f4f 2026-07-14)`, `cargo 1.97.1 (c980f4866 2026-06-30)`
 - **Python (`uv` managed `.venv`):** `Python 3.12.15`
 - **Pinned Python packages (`requirements.txt`):** `matplotlib==3.11.2`, `numpy==2.1.3`, `pillow==13.0.0`, `pytest==9.2.0`, `torch==2.6.0`
@@ -22,6 +23,7 @@
 - `hnn/physics.pt`: `50f971f43cbf77317b72d45894ed9e2dcbaf02ab00264cf6a4f4bd93d7d1cd7b`
 - `models/specialist_hnn.pt`: `d0dfb17e8745ea319b3deb9469b2730a30c6d4a01079f3d7b7c038b808c59a40`
 - `models/specialist_hnn_events.json`: `3fb59350d0a5732b8ea118da568ae8ee827a91695896c9ca28dd549908d51a2c` (`135,320` bytes)
+- `models/specialist_tier1_events.json`: `11d5eea6a55740916e7a76c261d13c6d56bb28696eab712f6a8f4771aab93137` (`255,735` bytes)
 
 ## Seed splits (`splits.json`)
 
@@ -58,6 +60,9 @@ Clean-room verification ran in `../dodge-project3-verify` cloned via `nix shell 
 | Engine equivalence cross-check (`19e3e66` vs `c3996205`) | Marimo studio binary (`19e3e66`) vs `dodge-project3` (`c3996205`), `D3 --patterns` (`powerups=false`, horizon `36`) | Passed (3 runs) | Exact frame/cap matches: seed `32012` `lookahead` died at frame `6,921` on both; seed `42` `lookahead` survived `30,000/30,000` on both; seed `32012` `hnn` (`models/physics_events.json`) survived `20,000/20,000` on both. Full 48-seed cross-binary replay unverified |
 | Torch Canvas architecture diagrams | `.venv/bin/python hnn/render_torch_canvas_arch.py` (`rsvg-convert -w 2200`) | Passed | Generated `arch_specialist_hnn.{svg,png}` and `arch_exact_lookahead.{svg,png}` (`2200x1677` px), verified standalone `Physics` module (`4,738` trainable params) and round-trip `#zip=` URL |
 | Offline HNN vs. Exact Lookahead agreement | `generalist.eval_offline --mode hnn_recorded` against `--teacher exact` on `val` (`7,200`) and `test` (`7,200`) | Passed | Test (re-verified on `3fb59350...`): `top1_acc=0.9704` (`6,987/7,200`), `macro_f1=0.8655`; Val (600-frame baseline): `top1_acc=0.9703`, `macro_f1=0.8425` |
+| Tier 1 Rust tests, clippy, and Python tests (`homelab`) | `cargo test -p dodge-danger`, `cargo clippy -p dodge-danger --tests --examples`, `tier1_probe` + `train_tier1.py`, `pytest tests/test_tier1_models.py` | Passed | `23/23` `dodge-danger` unit tests passed (incl. ReLU activation, flattened weights, `16`-entry lifecycle cache, and bit-identical rect preroll), `0` clippy warnings in edited/new code, `2/2` `test_tier1_models.py` passed (`11,876` neural params, zero legacy transition rule keys; internal val: Player `36`-step mean `0.0420` / max `0.1405 px`, KamikazeRate `mae 0.00171`, Rebound `rmse 0.06542`, Lifecycle `acc_min 0.99969`, Rect `acc_min 0.99892`) |
+| Tier 1 validation gate (`homelab`) | `fidelity` (`DODGE-083` & `val`) + `eval_gameplay --policy hnn --split val --max-frames 6000 --threads 4` | Passed | DODGE-083 (`5,220` cases): H24 P `0.837`/R `1.000`, H36 P `0.973`/R `0.994`, MAE `0.090`; Val (`6,960` cases): H24 P `0.845`/R `1.000`, H36 P `0.973`/R `0.996`, MAE `0.110`; Val `6k` gameplay: **`48/48` capped** (`6000.0` mean, `0.609 ms/f`) |
+| Tier 1 held-out test (`homelab`) | `eval_offline`, `eval_gameplay` `6k` (`--threads 4`, + same-CPU `v1`), and `100k` (`--threads 10`) on `shared_test_seeds` | Passed | Offline (`7,200`): `top1_acc=0.9021`, `macro_f1=0.5698`; Test `6k`: **`45/48` capped** (`5855.8` mean, min `2750`, D1 `6000.0`, D2 `5701.1`, D3 `5866.4`, `0.617 ms/f` vs same-CPU `v1` `47/48` capped, `5964.4` mean, `0.223 ms/f`); Test `100k`: **`35,601.0` mean** (`2/48` capped, median `32,489.5`, D1 `48,446.6`, D2 `27,498.2`, D3 `30,858.2`, `0.7163 ms/f` at `10` threads) |
 
 ### Upstream `clippy` and `rustfmt` deviation (Option A)
 
@@ -70,15 +75,17 @@ Those upstream files stay mostly untouched to preserve proven engine behavior, w
 
 ## Publish and hygiene scan
 
-Scanned all `177` tracked files (`git ls-files`) prior to push:
+Scanned all `188` tracked files (`git ls-files`) prior to push:
 - **Private identifiers:** `0` matches.
-- **Protected seeds:** `1` distinct seed pattern substring match inside `assets/dodge.p8` (`0` matches in `splits.json`, scripts, docs, or evidence files).
-- **Email pattern:** Matches in `2` binary files only (`hnn/physics.pt`, `models/specialist_hnn.pt`; `0` matches in text files).
+- **Protected seeds:** `1` distinct seed pattern substring match inside `assets/dodge.p8` (`0` matches in `splits.json`, scripts, docs, models, or evidence files).
+- **Email pattern:** Matches in `3` binary files only (`docs/figures/arch_exact_lookahead.png`, `hnn/physics.pt`, `models/specialist_hnn.pt`; `0` matches in text files).
 - **Absolute user home paths:** `0` matches across all tracked files.
 - **Files > 100 MB outside Git LFS:** `0`.
 - **LaunchSpark `learning/` or `SOURCE-COMMIT-MAP.md`:** `0` files present.
 
 ## Unverified / TBD (pending HPC execution)
 
-- `Qwen/Qwen3.5-0.8B` zero-shot and LoRA GPU training (`scripts/train_generalist.sbatch`) and final test evaluation (`scripts/eval_compare.sbatch`) were not executed on this Mac and remain **TBD — pending HPC GPU run**.
+- **Unmodified non-Tier-1 boundaries:** Rollout cost terms and the empirical `spawn` table (Tier 2), plus exact state inputs (`read_exact_bodies`, `rect_snapshot`, game speed, and difficulty; Tier 3) remain outside Tier 1 and are unchanged.
+- **Unverified on this Mac host directly for Tier 1:** Tier 1 compilation, training, fidelity, and gameplay benchmarks executed on `homelab` (`Intel Xeon X5675`) while local Mac load was elevated (`~21–59`), with `v1` cross-checked on both hosts (`47/48` capped, `5,964.4` mean on both).
+- **`Qwen/Qwen3.5-0.8B` generalist:** Zero-shot and LoRA GPU training (`scripts/train_generalist.sbatch`) and final test evaluation (`scripts/eval_compare.sbatch`) remain **TBD — pending HPC GPU run**.
 - Full `200,000`-frame `pixel_dump` generation and cluster submission of all `.sbatch` jobs remain with Taylor on the HPC cluster.
