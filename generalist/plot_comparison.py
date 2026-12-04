@@ -24,7 +24,7 @@ def main() -> None:
     parser.add_argument("--hnn-gameplay", type=Path, required=True)
     parser.add_argument("--exact-gameplay", type=Path, default=None)
     parser.add_argument("--lookahead-gameplay", type=Path, default=None)
-    parser.add_argument("--random-gameplay", type=Path, required=True)
+    parser.add_argument("--random-gameplay", type=Path, default=None)
     parser.add_argument("--qwen-zs-gameplay", type=Path, default=None)
     parser.add_argument("--qwen-lora-gameplay", type=Path, default=None)
     parser.add_argument("--out", type=Path, required=True)
@@ -39,9 +39,10 @@ def main() -> None:
         ("Qwen3.5-0.8B\n(LoRA)", _load_optional(args.qwen_lora_gameplay), "tab:green"),
         ("HNN Specialist\n(Ours)", _load_optional(args.hnn_gameplay), "tab:orange"),
         ("Exact Lookahead\n(HNN Cost)", _load_optional(args.exact_gameplay), "tab:blue"),
-        ("Lookahead\n(Oracle)", _load_optional(args.lookahead_gameplay), "tab:cyan"),
+        ("Lookahead\n(Heat-Goal)", _load_optional(args.lookahead_gameplay), "tab:cyan"),
     ]
     present = [(label, data, color) for label, data, color in entries if data is not None]
+    cap = int(present[0][1].get("max_frames", 6000))
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
     diffs = ["1", "2", "3"]
@@ -54,7 +55,7 @@ def main() -> None:
         ax1.bar(x + offset, means, width=width * 0.9, label=label.replace("\n", " "), color=color)
     ax1.set_xticks(x)
     ax1.set_xticklabels([f"Difficulty {d}" for d in diffs])
-    ax1.set_ylabel("Mean survival frames (cap 6000)")
+    ax1.set_ylabel(f"Mean survival frames (cap {cap:,})")
     ax1.set_title("Per-Difficulty Survival on Held-Out Seeds")
     ax1.legend(fontsize=8)
     ax1.grid(axis="y", alpha=0.3)

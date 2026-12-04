@@ -1,0 +1,336 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1280" width="1680" height="1280">
+<defs>
+  <pattern id="dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <circle cx="10" cy="10" r="1.25" fill="#d9d8e4" />
+  </pattern>
+  <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="116%">
+    <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#181726" flood-opacity="0.06" />
+  </filter>
+  <filter id="pill-shadow" x="-10%" y="-15%" width="120%" height="140%">
+    <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#181726" flood-opacity="0.05" />
+  </filter>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#8e8d9e" />
+  </marker>
+  <marker id="arrow-stream" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7467d4" />
+  </marker>
+</defs>
+<style>
+  .sans { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mono { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; }
+  .title { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 20px; font-weight: 700; fill: #24232e; }
+  .subtitle { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12.5px; font-weight: 400; fill: #6c6b7d; }
+  .sec-hdr { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; font-weight: 700; }
+  .node-hdr { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; font-weight: 600; }
+  .node-sub { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 11px; font-weight: 400; }
+  .node-mono { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; font-weight: 500; }
+  .pill-txt { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: #24232e; }
+  .edge-line { fill: none; stroke: #8e8d9e; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .stream-line { fill: none; stroke: #7467d4; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .loop-line { fill: none; stroke: #7467d4; stroke-width: 1.8; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<rect width="1680" height="1280" fill="#f4f4f8" />
+<rect width="1680" height="1280" fill="url(#dot-grid)" />
+<rect x="0" y="0" width="1680" height="72" fill="#fafafd" />
+<line x1="0" y1="72" x2="1680" y2="72" stroke="#dfdee8" stroke-width="1.4" />
+<text x="44.0" y="33.0" class="title" text-anchor="start">SpecialistHNNPlanner</text>
+<text x="44.0" y="55.0" class="subtitle" text-anchor="start">Port-Hamiltonian learned enemy world model + empirical event laws (no engine cloning, no PRNG)</text>
+<rect x="1006.4" y="22.0" width="289.7" height="28.0" rx="14.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="1151.2" y="40.0" class="sans" font-size="11.5" font-weight="600" fill="#2d6a43" text-anchor="middle">4,738 physics + 1,441 collision MLP params</text>
+<rect x="1306.0" y="22.0" width="112.6" height="28.0" rx="14.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.3" />
+<text x="1362.3" y="40.0" class="sans" font-size="11.5" font-weight="600" fill="#3b3275" text-anchor="middle">Horizon T = 36</text>
+<rect x="1428.6" y="22.0" width="207.4" height="28.0" rx="14.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="1532.3" y="40.0" class="sans" font-size="11.5" font-weight="600" fill="#1f5f69" text-anchor="middle">No PRNG / learned world model</text>
+<rect x="44.0" y="90.0" width="456.0" height="78.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="57.0" y="112.0" class="node-hdr" text-anchor="start" fill="#24232e" font-size="12.5">Enemies (t = 0)</text>
+<rect x="436.4" y="97.5" width="52.6" height="20.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="462.7" y="111.0" class="mono" font-size="10" font-weight="600" fill="#1f5f69" text-anchor="middle">[N, 7]</text>
+<text x="57.0" y="133.7" class="node-mono" text-anchor="start" fill="#24232e" font-size="10.6">(x, y, vx, vy, size, kind, rate)</text>
+<text x="57.0" y="148.7" class="node-sub" text-anchor="start" fill="#24232e" font-size="10.8">tracked positions, raw velocities &amp; clock rates</text>
+<rect x="518.0" y="90.0" width="324.0" height="78.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="531.0" y="112.0" class="node-hdr" text-anchor="start" fill="#24232e" font-size="12.5">Player (t = 0)</text>
+<rect x="796.7" y="97.5" width="34.3" height="20.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.3" />
+<text x="813.9" y="111.0" class="mono" font-size="10" font-weight="600" fill="#33509c" text-anchor="middle">[4]</text>
+<text x="531.0" y="133.7" class="node-mono" text-anchor="start" fill="#24232e" font-size="10.6">(px, py, pvx, pvy)</text>
+<text x="531.0" y="148.7" class="node-sub" text-anchor="start" fill="#24232e" font-size="10.8">current state in [2, 125]²</text>
+<rect x="860.0" y="90.0" width="332.0" height="78.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="873.0" y="112.0" class="node-hdr" text-anchor="start" fill="#24232e" font-size="12.5">Active Rects (t = 0)</text>
+<rect x="1128.4" y="97.5" width="52.6" height="20.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="1154.7" y="111.0" class="mono" font-size="10" font-weight="600" fill="#1f5f69" text-anchor="middle">[R, 6]</text>
+<text x="873.0" y="133.7" class="node-mono" text-anchor="start" fill="#24232e" font-size="10.6">(x, y, w, h, progress, moving)</text>
+<text x="873.0" y="148.7" class="node-sub" text-anchor="start" fill="#24232e" font-size="10.8">inferred box velocity from 1-frame diff</text>
+<rect x="1220.0" y="90.0" width="416.0" height="78.0" rx="10.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1233.0" y="112.0" class="node-hdr" text-anchor="start" fill="#3b3275" font-size="12.5">Candidate Actions</text>
+<rect x="1572.4" y="97.5" width="52.6" height="20.0" rx="10.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.3" />
+<text x="1598.7" y="111.0" class="mono" font-size="10" font-weight="600" fill="#3b3275" text-anchor="middle">[9, 2]</text>
+<text x="1233.0" y="133.7" class="node-mono" text-anchor="start" fill="#3b3275" font-size="10.6">Action::ALL  (Neutral + 8 directions)</text>
+<text x="1233.0" y="148.7" class="node-sub" text-anchor="start" fill="#3b3275" font-size="10.8">rolled out independently for T = 36 frames</text>
+<path d="M 272.0 168.0 L 272.0 218.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="244.3" y="183.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="272.0" y="196.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 7]</text>
+<path d="M 680.0 168.0 L 680.0 218.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="661.9" y="183.0" width="36.2" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="680.0" y="196.6" class="pill-txt" fill="#24232e" text-anchor="middle">[4]</text>
+<path d="M 1026.0 168.0 L 1026.0 218.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="998.3" y="183.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1026.0" y="196.6" class="pill-txt" fill="#24232e" text-anchor="middle">[R, 6]</text>
+<path d="M 1428.0 168.0 L 1428.0 218.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1400.3" y="183.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1428.0" y="196.6" class="pill-txt" fill="#7467d4" text-anchor="middle">[9, 2]</text>
+<rect x="50.0" y="224.0" width="1592.0" height="720.0" rx="12.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.00" />
+<rect x="44.0" y="218.0" width="1592.0" height="720.0" rx="12.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.60" filter="url(#card-shadow)" />
+<line x1="44" y1="258" x2="1636" y2="258" stroke="#d5cef2" stroke-width="1.2" />
+<rect x="64.0" y="226.0" width="41.0" height="24.0" rx="12.0" fill="#776bc6" stroke="#776bc6" stroke-width="1.3" />
+<text x="84.5" y="242.0" class="mono" font-size="11.5" font-weight="600" fill="#ffffff" text-anchor="middle">×36</text>
+<text x="122.0" y="243.0" class="sec-hdr" text-anchor="start" fill="#3b3275" font-size="14.5">Rollout Loop  (t = 1..36)</text>
+<text x="1616.0" y="243.0" class="node-sub" text-anchor="end" fill="#564ba3" font-size="11.5">Evaluated across 9 candidate actions  |  learned dynamics + empirical event laws</text>
+<rect x="68.0" y="272.0" width="794.0" height="476.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="86.0" y="297.0" class="sec-hdr" text-anchor="start" fill="#2d6a43" font-size="13.5">Port-Hamiltonian Force Block  (Physics)</text>
+<rect x="685.1" y="280.0" width="158.9" height="22.0" rx="11.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="764.5" y="294.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">4,738 trainable params</text>
+<rect x="86.0" y="320.0" width="218.0" height="54.0" rx="10.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="195.0" y="343.5" class="node-hdr" text-anchor="middle" fill="#4a4958" font-size="12.5">Relative Offset</text>
+<text x="195.0" y="358.5" class="node-mono" text-anchor="middle" fill="#4a4958" font-size="10.6" xml:space="preserve">(q<tspan dy="2.6" font-size="8.1">e</tspan><tspan dy="-2.6"> − q</tspan><tspan dy="2.6" font-size="8.1">p</tspan><tspan dy="-2.6">) / 64</tspan></text>
+<path d="M 304.0 347.0 L 374.0 347.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="311.3" y="337.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="339.0" y="350.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 2]</text>
+<rect x="374.0" y="320.0" width="128.0" height="54.0" rx="10.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="438.0" y="343.5" class="node-hdr" text-anchor="middle" fill="#4a4958" font-size="12.5">cat</text>
+<text x="438.0" y="358.5" class="node-mono" text-anchor="middle" fill="#4a4958" font-size="10.6">dim = 1</text>
+<path d="M 572.0 347.0 L 502.0 347.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="509.3" y="337.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="537.0" y="350.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 5]</text>
+<rect x="572.0" y="320.0" width="272.0" height="54.0" rx="10.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="708.0" y="343.5" class="node-hdr" text-anchor="middle" fill="#4a4958" font-size="12.5">one_hot(kind, 5)</text>
+<text x="708.0" y="358.5" class="node-sub" text-anchor="middle" fill="#4a4958" font-size="10.8">normal / kamikaze / bomb / bonus</text>
+<path d="M 438.0 374.0 L 438.0 398.0 L 168.0 398.0 L 168.0 422.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="275.3" y="388.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="303.0" y="401.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 7]</text>
+<rect x="86.0" y="422.0" width="164.0" height="56.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="168.0" y="446.5" class="node-hdr" text-anchor="middle" fill="#2d6a43" font-size="12.5">Linear(7 → 64)</text>
+<text x="168.0" y="461.5" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="10.6">512 params</text>
+<path d="M 250.0 450.0 L 314.0 450.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="251.1" y="440.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="282.0" y="453.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 64]</text>
+<rect x="314.0" y="422.0" width="92.0" height="56.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="360.0" y="446.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5">Tanh</text>
+<text x="360.0" y="461.5" class="node-sub" text-anchor="middle" fill="#994d1d" font-size="10.8">smooth</text>
+<path d="M 406.0 450.0 L 470.0 450.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="407.1" y="440.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="438.0" y="453.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 64]</text>
+<rect x="470.0" y="422.0" width="172.0" height="56.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="556.0" y="446.5" class="node-hdr" text-anchor="middle" fill="#2d6a43" font-size="12.5">Linear(64 → 64)</text>
+<text x="556.0" y="461.5" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="10.6">4,160 params</text>
+<path d="M 642.0 450.0 L 706.0 450.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="643.1" y="440.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="674.0" y="453.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 64]</text>
+<rect x="706.0" y="422.0" width="138.0" height="56.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="775.0" y="446.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5">Tanh</text>
+<text x="775.0" y="461.5" class="node-sub" text-anchor="middle" fill="#994d1d" font-size="10.8">hidden rep</text>
+<path d="M 775.0 478.0 L 775.0 503.0 L 168.0 503.0 L 168.0 528.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="441.1" y="493.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="472.0" y="506.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 64]</text>
+<rect x="86.0" y="528.0" width="164.0" height="66.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="168.0" y="557.5" class="node-hdr" text-anchor="middle" fill="#2d6a43" font-size="12.5">Linear(64 → 1)</text>
+<text x="168.0" y="572.5" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="10.6">65 params</text>
+<path d="M 250.0 561.0 L 312.0 561.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="253.3" y="551.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="281.0" y="564.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 1]</text>
+<rect x="312.0" y="528.0" width="126.0" height="66.0" rx="10.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="375.0" y="557.5" class="node-hdr" text-anchor="middle" fill="#4a4958" font-size="12.5">Potential U(q)</text>
+<text x="375.0" y="572.5" class="node-sub" text-anchor="middle" fill="#4a4958" font-size="10.8">scalar energy</text>
+<path d="M 438.0 561.0 L 500.0 561.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="441.3" y="551.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="469.0" y="564.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 1]</text>
+<rect x="500.0" y="528.0" width="138.0" height="66.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="569.0" y="557.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5" xml:space="preserve">−<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∇</tspan><tspan dy="2.6" font-size="9.5">q</tspan><tspan dy="-2.6"> U(q)</tspan></text>
+<text x="569.0" y="572.5" class="node-sub" text-anchor="middle" fill="#994d1d" font-size="10.8">autograd force</text>
+<path d="M 638.0 561.0 L 700.0 561.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="641.3" y="551.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="669.0" y="564.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 2]</text>
+<rect x="700.0" y="528.0" width="144.0" height="66.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="772.0" y="551.0" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">529 × 529 Grid</text>
+<text x="772.0" y="565.0" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6">0.5 px bilinear</text>
+<text x="772.0" y="579.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">at inference</text>
+<path d="M 772.0 594.0 L 772.0 622.0 L 650.0 622.0 L 650.0 650.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="676.9" y="612.0" width="68.2" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="711.0" y="625.6" class="pill-txt" fill="#24232e" text-anchor="middle">f [N, 2]</text>
+<rect x="86.0" y="650.0" width="290.0" height="82.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="231.0" y="678.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5">Learned Dissipation  (1 param)</text>
+<text x="231.0" y="695.0" class="node-mono" text-anchor="middle" fill="#994d1d" font-size="10.6"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Γ</tspan> = softplus(raw_<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan>) = 0.01017</text>
+<text x="231.0" y="711.5" class="node-mono" text-anchor="middle" fill="#994d1d" font-size="10.6">1 − <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Γ</tspan> = 0.98983</text>
+<path d="M 376.0 691.0 L 450.0 691.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="388.5" y="681.0" width="49.0" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="413.0" y="694.6" class="pill-txt" fill="#24232e" text-anchor="middle"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Γ</tspan> [1]</text>
+<rect x="450.0" y="650.0" width="394.0" height="82.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="647.0" y="678.5" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">Semi-Implicit Euler Step</text>
+<text x="647.0" y="695.0" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6" xml:space="preserve">v<tspan dy="2.6" font-size="8.1">t+1</tspan><tspan dy="-2.6"> = v</tspan><tspan dy="2.6" font-size="8.1">t</tspan><tspan dy="-2.6"> + f − <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Γ</tspan> · v</tspan><tspan dy="2.6" font-size="8.1">t</tspan></text>
+<text x="647.0" y="711.5" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6" xml:space="preserve">q<tspan dy="2.6" font-size="8.1">t+1</tspan><tspan dy="-2.6"> = q</tspan><tspan dy="2.6" font-size="8.1">t</tspan><tspan dy="-2.6"> + r · v</tspan><tspan dy="2.6" font-size="8.1">t+1</tspan><tspan dy="-2.6">   (edge bounce)</tspan></text>
+<path d="M 862.0 505.0 L 930.0 505.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="868.3" y="495.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="896.0" y="508.6" class="pill-txt" fill="#24232e" text-anchor="middle">[N, 4]</text>
+<rect x="930.0" y="272.0" width="630.0" height="342.0" rx="10.0" fill="#ffffff" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="948.0" y="297.0" class="sec-hdr" text-anchor="start" fill="#1f5f69" font-size="13.5">Learned Event Layer</text>
+<rect x="1312.6" y="280.0" width="229.4" height="22.0" rx="11.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="1427.3" y="294.7" class="mono" font-size="10.5" font-weight="600" fill="#1f5f69" text-anchor="middle">1,441 MLP params + empirical laws</text>
+<rect x="948.0" y="318.0" width="184.0" height="46.0" rx="10.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1040.0" y="337.5" class="node-hdr" text-anchor="middle" fill="#4a4958" font-size="12.5">Pair Features (d ≤ 14)</text>
+<text x="1040.0" y="352.5" class="node-sub" text-anchor="middle" fill="#4a4958" font-size="10.8">10 overlap/kind feats</text>
+<path d="M 1132.0 341.0 L 1196.0 341.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1133.1" y="331.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1164.0" y="344.6" class="pill-txt" fill="#24232e" text-anchor="middle">[P, 10]</text>
+<rect x="1196.0" y="318.0" width="148.0" height="46.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1270.0" y="337.5" class="node-hdr" text-anchor="middle" fill="#2d6a43" font-size="12.5">Linear(10 → 32)</text>
+<text x="1270.0" y="352.5" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="10.6">352 params</text>
+<path d="M 1344.0 341.0 L 1410.0 341.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1346.1" y="331.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1377.0" y="344.6" class="pill-txt" fill="#24232e" text-anchor="middle">[P, 32]</text>
+<rect x="1410.0" y="318.0" width="132.0" height="46.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1476.0" y="337.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5">Tanh</text>
+<text x="1476.0" y="352.5" class="node-sub" text-anchor="middle" fill="#994d1d" font-size="10.8">hidden</text>
+<path d="M 1475.0 364.0 L 1475.0 381.0 L 1012.0 381.0 L 1012.0 398.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1213.1" y="371.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1244.0" y="384.6" class="pill-txt" fill="#24232e" text-anchor="middle">[P, 32]</text>
+<rect x="948.0" y="398.0" width="128.0" height="46.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1012.0" y="417.5" class="node-hdr" text-anchor="middle" fill="#2d6a43" font-size="12.5">Linear(32→32)</text>
+<text x="1012.0" y="432.5" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="10.6">1,056 params</text>
+<path d="M 1076.0 421.0 L 1134.0 421.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1074.1" y="411.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1105.0" y="424.6" class="pill-txt" fill="#24232e" text-anchor="middle">[P, 32]</text>
+<rect x="1134.0" y="398.0" width="66.0" height="46.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1167.0" y="417.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5">Tanh</text>
+<text x="1167.0" y="432.5" class="node-sub" text-anchor="middle" fill="#994d1d" font-size="10.8">act</text>
+<path d="M 1200.0 421.0 L 1258.0 421.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1198.1" y="411.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1229.0" y="424.6" class="pill-txt" fill="#24232e" text-anchor="middle">[P, 32]</text>
+<rect x="1258.0" y="398.0" width="122.0" height="46.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1319.0" y="417.5" class="node-hdr" text-anchor="middle" fill="#2d6a43" font-size="12.5">Linear(32→1)</text>
+<text x="1319.0" y="432.5" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="10.6">33 params</text>
+<path d="M 1380.0 421.0 L 1436.0 421.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1380.3" y="411.0" width="55.4" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1408.0" y="424.6" class="pill-txt" fill="#24232e" text-anchor="middle">[P, 1]</text>
+<rect x="1436.0" y="398.0" width="106.0" height="46.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1489.0" y="417.5" class="node-hdr" text-anchor="middle" fill="#994d1d" font-size="12.5"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">σ</tspan> &gt; 0.3</text>
+<text x="1489.0" y="432.5" class="node-sub" text-anchor="middle" fill="#994d1d" font-size="10.8">pair collision</text>
+<rect x="948.0" y="462.0" width="190.0" height="62.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1043.0" y="482.0" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">Blast Growth</text>
+<text x="1043.0" y="497.0" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6">1 → 30 px, ±1/f</text>
+<text x="1043.0" y="512.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">kamikaze explosion law</text>
+<rect x="1150.0" y="462.0" width="190.0" height="62.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1245.0" y="482.0" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">Kamikaze Law</text>
+<text x="1245.0" y="497.0" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6">a=0.010, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>r=0.010</text>
+<text x="1245.0" y="512.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">slowdown for r ≤ 25 px</text>
+<rect x="1352.0" y="462.0" width="190.0" height="62.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1447.0" y="482.0" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">Pattern Rects</text>
+<text x="1447.0" y="497.0" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6">sh_step=0.020, lethal=2.0</text>
+<text x="1447.0" y="512.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">warning → active hazard</text>
+<rect x="948.0" y="536.0" width="291.0" height="62.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1093.5" y="556.0" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">Speed-Conditioned Bounce Curves</text>
+<text x="1093.5" y="571.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">piecewise linear over difficulty 1..3</text>
+<text x="1093.5" y="586.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">separate static &amp; moving rect rebound</text>
+<rect x="1251.0" y="536.0" width="291.0" height="62.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1396.5" y="556.0" class="node-hdr" text-anchor="middle" fill="#1f5f69" font-size="12.5">Spawn Risk Points</text>
+<text x="1396.5" y="571.0" class="node-mono" text-anchor="middle" fill="#1f5f69" font-size="10.6">8 points, r=10 px hazard zone</text>
+<text x="1396.5" y="586.0" class="node-sub" text-anchor="middle" fill="#1f5f69" font-size="10.8">expected hit penalty (no PRNG births)</text>
+<rect x="930.0" y="634.0" width="494.0" height="114.0" rx="10.0" fill="#ffffff" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="948.0" y="659.0" class="sec-hdr" text-anchor="start" fill="#33509c" font-size="13.5">Player Kinematics</text>
+<rect x="1324.0" y="642.0" width="82.0" height="22.0" rx="11.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.3" />
+<text x="1365.0" y="656.7" class="mono" font-size="10.5" font-weight="600" fill="#33509c" text-anchor="middle">exact rule</text>
+<rect x="946.0" y="676.0" width="180.0" height="58.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1036.0" y="701.5" class="node-hdr" text-anchor="middle" fill="#33509c" font-size="12.5">v ← 0.8 v + 0.5 a</text>
+<text x="1036.0" y="716.5" class="node-sub" text-anchor="middle" fill="#33509c" font-size="10.8">9 candidate dirs</text>
+<path d="M 1126.0 705.0 L 1196.0 705.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1126.9" y="695.0" width="68.2" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1161.0" y="708.6" class="pill-txt" fill="#24232e" text-anchor="middle">v [9, 2]</text>
+<rect x="1196.0" y="676.0" width="212.0" height="58.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1302.0" y="701.5" class="node-hdr" text-anchor="middle" fill="#33509c" font-size="12.5">p ← clamp(p+v, [2, 125])</text>
+<text x="1302.0" y="716.5" class="node-sub" text-anchor="middle" fill="#33509c" font-size="10.8">arena boundary clamp</text>
+<path d="M 465.0 748.0 L 465.0 782.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="421.3" y="755.0" width="87.5" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="465.0" y="768.6" class="pill-txt" fill="#24232e" text-anchor="middle">q, v [N, 4]</text>
+<path d="M 1177.0 748.0 L 1177.0 782.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1133.3" y="755.0" width="87.5" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1177.0" y="768.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">p<tspan dy="2.6" font-size="8.0">t+1</tspan><tspan dy="-2.6"> [9, 2]</tspan></text>
+<path d="M 1492.0 614.0 L 1492.0 782.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1438.7" y="681.0" width="106.7" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1492.0" y="694.6" class="pill-txt" fill="#24232e" text-anchor="middle">events + rects</text>
+<rect x="68.0" y="782.0" width="1492.0" height="132.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="86.0" y="807.0" class="sec-hdr" text-anchor="start" fill="#8c3452" font-size="13.5">Shared Cost Accumulator  (Identical Per-Frame Scoring)</text>
+<rect x="1421.5" y="790.0" width="120.5" height="22.0" rx="11.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="1481.8" y="804.7" class="mono" font-size="10.5" font-weight="600" fill="#8c3452" text-anchor="middle">[9] running cost</text>
+<rect x="86.0" y="824.0" width="300.0" height="72.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="236.0" y="849.0" class="node-hdr" text-anchor="middle" fill="#24232e" font-size="12.5">Hit Termination</text>
+<text x="236.0" y="864.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6">cost += 5000 − 50 t  (break)</text>
+<text x="236.0" y="879.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6">ttc ← t,  min_gap ← 0</text>
+<path d="M 386.0 860.0 L 434.0 860.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="434.0" y="824.0" width="370.0" height="72.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="619.0" y="849.0" class="node-hdr" text-anchor="middle" fill="#24232e" font-size="12.5">Proximity Cost</text>
+<text x="619.0" y="864.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6">cost += 12 / (gap + 1)²</text>
+<text x="619.0" y="879.0" class="node-sub" text-anchor="middle" fill="#24232e" font-size="10.8">min AABB gap (enemies + lethal rects)</text>
+<path d="M 804.0 860.0 L 852.0 860.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="852.0" y="824.0" width="290.0" height="72.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="997.0" y="849.0" class="node-hdr" text-anchor="middle" fill="#24232e" font-size="12.5">Wall Margin Penalty</text>
+<text x="997.0" y="864.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6">cost += 0.05 · wall(p)</text>
+<text x="997.0" y="879.0" class="node-sub" text-anchor="middle" fill="#24232e" font-size="10.8">8 px border margin around [0, 128]</text>
+<path d="M 1142.0 860.0 L 1222.0 860.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1160.7" y="850.0" width="42.6" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1182.0" y="863.6" class="pill-txt" fill="#24232e" text-anchor="middle">step</text>
+<rect x="1222.0" y="824.0" width="320.0" height="72.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1382.0" y="849.0" class="node-hdr" text-anchor="middle" fill="#8c3452" font-size="12.5">Accumulate Rollout State</text>
+<text x="1382.0" y="864.0" class="node-mono" text-anchor="middle" fill="#8c3452" font-size="10.6">cost[a] += step_cost   [9]</text>
+<text x="1382.0" y="879.0" class="node-mono" text-anchor="middle" fill="#8c3452" font-size="10.6">min_gap[a] = min(min_gap[a], gap)</text>
+<path d="M 1542.0 860.0 L 1598.0 860.0 L 1598.0 296.0 L 1564.0 296.0" class="loop-line" marker-end="url(#arrow-stream)" />
+<rect x="1567.1" y="570.0" width="61.8" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1598.0" y="583.6" class="pill-txt" fill="#7467d4" text-anchor="middle">t → t+1</text>
+<path d="M 340.0 938.0 L 340.0 994.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="261.0" y="956.0" width="157.9" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="340.0" y="969.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">p<tspan dy="2.6" font-size="8.0">T</tspan><tspan dy="-2.6"> [9, 2], min_gap [9]</tspan></text>
+<path d="M 780.0 938.0 L 780.0 994.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="720.3" y="956.0" width="119.5" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="780.0" y="969.6" class="pill-txt" fill="#7467d4" text-anchor="middle">running cost [9]</text>
+<rect x="44.0" y="994.0" width="990.0" height="172.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="64.0" y="1020.0" class="sec-hdr" text-anchor="start" fill="#8c3452" font-size="14">Terminal Cost  (t = T, Identical)</text>
+<rect x="821.1" y="1003.0" width="192.9" height="22.0" rx="11.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="917.5" y="1017.7" class="mono" font-size="10.5" font-weight="600" fill="#8c3452" text-anchor="middle">scalar total per action [9]</text>
+<rect x="64.0" y="1040.0" width="304.0" height="106.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="216.0" y="1081.0" class="node-hdr" text-anchor="middle" fill="#24232e" font-size="12.5">Goal Center Pull</text>
+<text x="216.0" y="1097.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6" xml:space="preserve">0.3 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">‖</tspan>p<tspan dy="2.6" font-size="8.1">T</tspan><tspan dy="-2.6"> − (64, 64)<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">‖</tspan></tspan><tspan dy="2.6" font-size="8.1">2</tspan></text>
+<text x="216.0" y="1113.0" class="node-sub" text-anchor="middle" fill="#24232e" font-size="10.8">encourages central positioning</text>
+<rect x="387.0" y="1040.0" width="304.0" height="106.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="539.0" y="1081.0" class="node-hdr" text-anchor="middle" fill="#24232e" font-size="12.5">Clearance Barrier</text>
+<text x="539.0" y="1097.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6">8 · exp(−min_gap / 3)</text>
+<text x="539.0" y="1113.0" class="node-sub" text-anchor="middle" fill="#24232e" font-size="10.8">penalizes narrowest gap in rollout</text>
+<rect x="710.0" y="1040.0" width="304.0" height="106.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="862.0" y="1081.0" class="node-hdr" text-anchor="middle" fill="#24232e" font-size="12.5">Neutral Tie-Break</text>
+<text x="862.0" y="1097.0" class="node-mono" text-anchor="middle" fill="#24232e" font-size="10.6">+ 0.25 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">𝟙</tspan>[action = Neutral]</text>
+<text x="862.0" y="1113.0" class="node-sub" text-anchor="middle" fill="#24232e" font-size="10.8">prevents stationary hesitation</text>
+<path d="M 1034.0 1080.0 L 1154.0 1080.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1034.3" y="1070.0" width="119.5" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1094.0" y="1083.6" class="pill-txt" fill="#7467d4" text-anchor="middle">[9] action costs</text>
+<rect x="1154.0" y="994.0" width="482.0" height="172.0" rx="10.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.60" filter="url(#card-shadow)" />
+<text x="1174.0" y="1020.0" class="sec-hdr" text-anchor="start" fill="#24232e" font-size="14">Action Selection</text>
+<rect x="1532.0" y="1003.0" width="84.0" height="22.0" rx="11.0" fill="#776bc6" stroke="#776bc6" stroke-width="1.3" />
+<text x="1574.0" y="1017.7" class="mono" font-size="10.5" font-weight="600" fill="#ffffff" text-anchor="middle">a* <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {0..8}</text>
+<rect x="1174.0" y="1040.0" width="442.0" height="58.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1395.0" y="1065.5" class="node-hdr" text-anchor="middle" fill="#8c3452" font-size="12.5" xml:space="preserve">argmin<tspan dy="2.6" font-size="9.5">a <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> Action::ALL</tspan><tspan dy="-2.6"> cost[a]</tspan></text>
+<text x="1395.0" y="1080.5" class="node-sub" text-anchor="middle" fill="#8c3452" font-size="10.8">selects lowest-cost steering direction a*</text>
+<rect x="1174.0" y="1108.0" width="442.0" height="40.0" rx="8.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="1395.0" y="1133.0" class="node-mono" text-anchor="middle" fill="#2d6a43" font-size="11.5" font-weight="600">48/48 @ 6k  |  55.1k @ 100k  |  10.9k fps</text>
+<rect x="44.0" y="1196.0" width="1592.0" height="52.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.20" />
+<text x="64.0" y="1226.0" class="node-hdr" text-anchor="start" fill="#6c6b7d" font-size="12">Torch Canvas Legend:</text>
+<rect x="224.0" y="1212" width="18" height="18" rx="5" fill="#f1effa" stroke="#776bc6" stroke-width="1.4" />
+<text x="249.0" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Rollout Container</text>
+<rect x="382.5" y="1212" width="18" height="18" rx="5" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.4" />
+<text x="407.5" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Linear Layer</text>
+<rect x="509.4" y="1212" width="18" height="18" rx="5" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.4" />
+<text x="534.4" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Tabulated / Empirical</text>
+<rect x="693.2" y="1212" width="18" height="18" rx="5" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.4" />
+<text x="718.2" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Exact Engine / Kinematics</text>
+<rect x="902.4" y="1212" width="18" height="18" rx="5" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.4" />
+<text x="927.4" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Activation / Autograd / Oracle</text>
+<rect x="1143.1" y="1212" width="18" height="18" rx="5" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.4" />
+<text x="1168.1" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Cost / Argmin</text>
+<rect x="1276.3" y="1212" width="18" height="18" rx="5" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.4" />
+<text x="1301.3" y="1225.0" class="node-sub" text-anchor="start" fill="#24232e" font-size="11.5">Tensor Op</text>
+</svg>

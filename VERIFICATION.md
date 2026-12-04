@@ -54,6 +54,8 @@ Clean-room verification ran in `../dodge-project3-verify` cloned via `nix shell 
 | Headless gameplay smoke | `dodge-danger --physics-model models/specialist_hnn_events.json --policy hnn --patterns --seed 1907 --frames 600` | Passed | `survival=600 dead=false frames=600`, also verified in clean clone |
 | VLM dataset export (smoke + val/test) | `vlm_dataset --teacher exact` on `shared_val_seeds` and `shared_test_seeds` (`600` frames/game, stride `4`, gap `2`) | Passed | `7,200` val samples and `7,200` test samples using matched `Exact Lookahead` teacher |
 | Held-out gameplay comparison (specialist & baselines) | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `6,000`, planner-only `--survival` mode) | Passed | `exact`: `48/48` capped (`6000.0`, `0.053 ms/frame`); `hnn`: `48/48` capped (`6000.0`, `0.063 ms/frame`); `random`: `mean 252.8`, `0/48` capped (`min 126`, `0.0003 ms/frame`). On `shared_val_seeds`, `exact` also hit `48/48` capped (`6000.0`, `0.052 ms/frame`) |
+| 100k endurance & max-speed comparison | `generalist.eval_gameplay` on `shared_test_seeds` (`48` games, cap `100,000`, `--threads 2`, diagnostic path allocs disabled) | Passed | `lookahead` (Heat-Goal): `38/48` capped (`88,009.4` mean, `0.1512 ms/f`, `6,613 fps`); `exact` (HNN Cost): `26/48` capped (`81,290.9` mean, `0.0613 ms/f`, `16,325 fps`); `hnn`: `7/48` capped (`55,057.5` mean, `0.0918 ms/f`, `10,888 fps`). Saved `docs/figures/comparison_test_100k.png` |
+| Torch Canvas architecture diagrams | `.venv/bin/python hnn/render_torch_canvas_arch.py` (`rsvg-convert -w 2200`) | Passed | Generated `arch_specialist_hnn.{svg,png}` and `arch_exact_lookahead.{svg,png}` (`2200x1677` px), verified standalone `Physics` module (`4,738` trainable params) and round-trip `#zip=` URL |
 | Offline HNN vs. Exact Lookahead agreement | `generalist.eval_offline --mode hnn_recorded` against `--teacher exact` on `val` (`7,200`) and `test` (`7,200`) | Passed | Test: `top1_acc=0.9704` (`6,987/7,200`), `macro_f1=0.8655`; Val: `top1_acc=0.9703`, `macro_f1=0.8425` |
 
 ### Upstream `clippy` and `rustfmt` deviation (Option A)
@@ -67,10 +69,10 @@ Those upstream files stay mostly untouched to preserve proven engine behavior, w
 
 ## Publish and hygiene scan
 
-Scanned all `167` tracked files (`git ls-files`) prior to push:
+Scanned all `176` tracked files (`git ls-files`) prior to push:
 - **Private identifiers:** `0` matches.
 - **Protected seeds:** `2` fixed-string matches in `assets/dodge.p8` (substring occurrences inside longer cartridge hex/digit strings; `0` matches in `splits.json`, scripts, docs, or evidence files).
-- **Email pattern:** `2` matches in binary checkpoints (`1` in `hnn/physics.pt`, `1` in `models/specialist_hnn.pt`; `0` matches in text files).
+- **Email pattern:** `4` matches in binary files (`1` each in `docs/figures/arch_specialist_hnn.png`, `docs/figures/arch_exact_lookahead.png`, `hnn/physics.pt`, and `models/specialist_hnn.pt`; `0` matches in text files).
 - **Absolute user home paths:** `0` matches across all tracked files.
 - **Files > 100 MB outside Git LFS:** `0`.
 - **LaunchSpark `learning/` or `SOURCE-COMMIT-MAP.md`:** `0` files present.

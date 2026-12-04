@@ -1535,10 +1535,25 @@ pub fn arrival_field(
 pub fn choose(model: &PhysicsModel, game: &NativeGame, horizon: u32) -> (Action, [f64; 9]) {
     let bodies = read_bodies(model, game);
     LAST_BODIES.with(|last| *last.borrow_mut() = bodies.clone());
+    choose_from_bodies(model, game, &bodies, horizon)
+}
+
+/// Faster `choose` for headless evaluation that skips cloning `LAST_BODIES`.
+pub(crate) fn choose_fast(model: &PhysicsModel, game: &NativeGame, horizon: u32) -> (Action, [f64; 9]) {
+    let bodies = read_bodies(model, game);
+    choose_from_bodies(model, game, &bodies, horizon)
+}
+
+fn choose_from_bodies(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    bodies: &[Body],
+    horizon: u32,
+) -> (Action, [f64; 9]) {
     let mut costs = [0.0; 9];
     let mut best = 0;
     for (index, direction) in DIRECTIONS.iter().enumerate() {
-        costs[index] = rollout(model, game, &bodies, &[*direction], horizon, 0).cost;
+        costs[index] = rollout(model, game, bodies, &[*direction], horizon, 0).cost;
         if index == 0 {
             costs[index] += 0.25;
         }

@@ -1119,8 +1119,8 @@ fn decide_inner(
     need_diagnostics: bool,
 ) -> Result<Decision, String> {
     match policy {
-        PolicyKind::Lookahead => lookahead(game, goal, config, previous),
-        PolicyKind::Exact => exact_lookahead(game, config.horizon),
+        PolicyKind::Lookahead => lookahead_inner(game, goal, config, previous, need_diagnostics),
+        PolicyKind::Exact => exact_lookahead(game, config.horizon, need_diagnostics),
         PolicyKind::Landscape => {
             let choice = landscape::choose_for_game(game, &config.landscape);
             let rollout = rollout_action(game, choice.action, config.horizon)?;
@@ -1147,8 +1147,8 @@ fn decide_inner(
         PolicyKind::Hnn => {
             let model =
                 hnnplan::installed().ok_or("no physics model installed (use --physics-model)")?;
-            let (action, costs) = hnnplan::choose(model, game, config.horizon);
             if need_diagnostics {
+                let (action, costs) = hnnplan::choose(model, game, config.horizon);
                 let rollout = rollout_action(game, action, config.horizon)?;
                 Ok(Decision {
                     action,
@@ -1158,6 +1158,7 @@ fn decide_inner(
                     costs: Some(costs),
                 })
             } else {
+                let (action, costs) = hnnplan::choose_fast(model, game, config.horizon);
                 Ok(Decision {
                     action,
                     ttc: config.horizon + 1,
@@ -1219,13 +1220,27 @@ fn lookahead(
     config: &DangerConfig,
     previous: Action,
 ) -> Result<Decision, String> {
+    lookahead_inner(game, goal, config, previous, true)
+}
+
+fn lookahead_inner(
+    game: &NativeGame,
+    goal: (f64, f64),
+    config: &DangerConfig,
+    previous: Action,
+    need_diagnostics: bool,
+) -> Result<Decision, String> {
     let start = game.player();
     let start_clearance = min_clearance(game);
     let mut best_action = Action::Neutral;
     let mut best_cost = f64::INFINITY;
     let mut best_ttc = config.horizon + 1;
     let mut best_clearance = start_clearance;
-    let mut best_path = vec![(start.x.to_double(), start.y.to_double())];
+    let mut best_path = if need_diagnostics {
+        vec![(start.x.to_double(), start.y.to_double())]
+    } else {
+        Vec::new()
+    };
     let mut costs = [f64::INFINITY; 9];
 
     for (index, action) in Action::ALL.iter().copied().enumerate() {
@@ -1233,13 +1248,17 @@ fn lookahead(
         let mut cost = 0.0;
         let mut ttc = config.horizon + 1;
         let mut clearance = start_clearance;
-        let mut path = vec![(start.x.to_double(), start.y.to_double())];
+        let mut path = if need_diagnostics {
+            vec![(start.x.to_double(), start.y.to_double())]
+        } else {
+            Vec::new()
+        };
 
         for frame in 1..=config.horizon {
             let result = sim
                 .advance_frame_headless(action.mask())
                 .map_err(|error| format!("lookahead frame {frame}: {error}"))?;
-            if frame == 1 || frame % 2 == 0 {
+            if need_diagnostics && (frame == 1 || frame % 2 == 0) {
                 let player = sim.player();
                 path.push((player.x.to_double(), player.y.to_double()));
             }
@@ -1273,7 +1292,9 @@ fn lookahead(
             best_action = action;
             best_ttc = ttc;
             best_clearance = clearance;
-            best_path = path;
+            if need_diagnostics {
+                best_path = path;
+            }
         }
     }
 
@@ -1288,17 +1309,25 @@ fn lookahead(
 
 /// Exact-physics lookahead matching `hnnplan::rollout` and `hnnplan::choose`.
 pub fn choose_exact(game: &NativeGame, horizon: u32) -> Result<(Action, [f64; 9]), String> {
-    let decision = exact_lookahead(game, horizon)?;
+    let decision = exact_lookahead(game, horizon, false)?;
     Ok((decision.action, decision.costs.unwrap_or([f64::INFINITY; 9])))
 }
 
-fn exact_lookahead(game: &NativeGame, horizon: u32) -> Result<Decision, String> {
+fn exact_lookahead(
+    game: &NativeGame,
+    horizon: u32,
+    need_diagnostics: bool,
+) -> Result<Decision, String> {
     let start = game.player();
     let mut best_action = Action::Neutral;
     let mut best_cost = f64::INFINITY;
     let mut best_ttc = horizon + 1;
     let mut best_clearance = f64::INFINITY;
-    let mut best_path = vec![(start.x.to_double(), start.y.to_double())];
+    let mut best_path = if need_diagnostics {
+        vec![(start.x.to_double(), start.y.to_double())]
+    } else {
+        Vec::new()
+    };
     let mut costs = [f64::INFINITY; 9];
     let (kamikaze_margin, kamikaze_radius) = hnnplan::kamikaze_margin();
 
@@ -1308,7 +1337,11 @@ fn exact_lookahead(game: &NativeGame, horizon: u32) -> Result<Decision, String> 
         let mut ttc = horizon + 1;
         let mut clearance = f64::INFINITY;
         let mut end_pos = (start.x.to_double(), start.y.to_double());
-        let mut path = vec![end_pos];
+        let mut path = if need_diagnostics {
+            vec![end_pos]
+        } else {
+            Vec::new()
+        };
 
         for frame in 1..=horizon {
             let result = sim
@@ -1325,7 +1358,7 @@ fn exact_lookahead(game: &NativeGame, horizon: u32) -> Result<Decision, String> 
             let py = player.y.to_double();
             let psize = player.size.to_double();
             end_pos = (px, py);
-            if frame == 1 || frame % 2 == 0 {
+            if need_diagnostics && (frame == 1 || frame % 2 == 0) {
                 path.push(end_pos);
             }
 
@@ -1392,7 +1425,9 @@ fn exact_lookahead(game: &NativeGame, horizon: u32) -> Result<Decision, String> 
             best_action = action;
             best_ttc = ttc;
             best_clearance = clearance;
-            best_path = path;
+            if need_diagnostics {
+                best_path = path;
+            }
         }
     }
 
