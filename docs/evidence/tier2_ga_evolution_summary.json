@@ -1,0 +1,713 @@
+{
+  "train_seeds": [
+    30013,
+    30014,
+    30015,
+    30016,
+    30017,
+    30018,
+    30019,
+    30020,
+    30021,
+    30022,
+    30023,
+    30024,
+    30025,
+    30026,
+    30027,
+    30028,
+    30029,
+    30030,
+    30031,
+    30032,
+    30033,
+    30034,
+    30035,
+    30036,
+    30037,
+    30038,
+    30039,
+    30040,
+    30041,
+    30042,
+    30043,
+    30044,
+    30045,
+    30046,
+    30047,
+    30048,
+    30049,
+    30050,
+    30051,
+    30052,
+    30053,
+    30054,
+    30055,
+    30056,
+    30057,
+    30058,
+    30059,
+    30060
+  ],
+  "val_tournament_seeds": [
+    31001,
+    31002,
+    31003,
+    31004,
+    31005,
+    31006,
+    31007,
+    31008
+  ],
+  "generations": 8,
+  "hard_anchors": [
+    [
+      2,
+      30034
+    ],
+    [
+      2,
+      30028
+    ],
+    [
+      3,
+      30029
+    ],
+    [
+      3,
+      30019
+    ]
+  ],
+  "screen_baseline_20k": {
+    "mean_frames": 18629.125,
+    "min_frames": 926,
+    "capped": 39,
+    "agg_fps": 3722.9400350839715
+  },
+  "evolution_history": [
+    {
+      "generation": 0,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30037
+        ],
+        [
+          3,
+          30038
+        ]
+      ],
+      "elapsed_sec": 311.909093306,
+      "agg_fps": 3539.278025847682,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": 12485.5,
+      "best_genes": {
+        "hit_base": 7538.283686973253,
+        "hit_frame_slope": 60.15197913231864,
+        "gap_w": 14.561154462804215,
+        "gap_eps": 1.635007211800526,
+        "gap_power": 2.4767829525138665,
+        "enemy_gap_scale": 0.8385927900011381,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.5079177144382363,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.4567851509537746,
+        "goal_power": 0.6989840434863647,
+        "min_clear_w": 7.848199112019417,
+        "min_clear_scale": 2.7766096297099696,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 23.73346406885215,
+        "crowd_w": 2.0075206767771676,
+        "crowd_radius": 22.064171985615953,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "generation": 1,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30039
+        ],
+        [
+          3,
+          30040
+        ]
+      ],
+      "elapsed_sec": 327.647644958,
+      "agg_fps": 3675.375112659106,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 7538.283686973253,
+        "hit_frame_slope": 60.15197913231864,
+        "gap_w": 14.561154462804215,
+        "gap_eps": 1.635007211800526,
+        "gap_power": 2.4767829525138665,
+        "enemy_gap_scale": 0.8385927900011381,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.5079177144382363,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.4567851509537746,
+        "goal_power": 0.6989840434863647,
+        "min_clear_w": 7.848199112019417,
+        "min_clear_scale": 2.7766096297099696,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 23.73346406885215,
+        "crowd_w": 2.0075206767771676,
+        "crowd_radius": 22.064171985615953,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "generation": 2,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30041
+        ],
+        [
+          3,
+          30042
+        ]
+      ],
+      "elapsed_sec": 329.007697526,
+      "agg_fps": 3489.4654703611423,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 7538.283686973253,
+        "hit_frame_slope": 60.15197913231864,
+        "gap_w": 14.561154462804215,
+        "gap_eps": 1.635007211800526,
+        "gap_power": 2.4767829525138665,
+        "enemy_gap_scale": 0.8385927900011381,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.5079177144382363,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.4567851509537746,
+        "goal_power": 0.6989840434863647,
+        "min_clear_w": 7.848199112019417,
+        "min_clear_scale": 2.7766096297099696,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 23.73346406885215,
+        "crowd_w": 2.0075206767771676,
+        "crowd_radius": 22.064171985615953,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "generation": 3,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30043
+        ],
+        [
+          3,
+          30044
+        ]
+      ],
+      "elapsed_sec": 347.063034217,
+      "agg_fps": 3523.2677624648754,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 7538.283686973253,
+        "hit_frame_slope": 60.15197913231864,
+        "gap_w": 14.561154462804215,
+        "gap_eps": 1.635007211800526,
+        "gap_power": 2.4767829525138665,
+        "enemy_gap_scale": 0.8385927900011381,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.5079177144382363,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.4567851509537746,
+        "goal_power": 0.6989840434863647,
+        "min_clear_w": 7.848199112019417,
+        "min_clear_scale": 2.7766096297099696,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 23.73346406885215,
+        "crowd_w": 2.0075206767771676,
+        "crowd_radius": 22.064171985615953,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "generation": 4,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30045
+        ],
+        [
+          3,
+          30046
+        ]
+      ],
+      "elapsed_sec": 318.624571496,
+      "agg_fps": 3737.0721109465608,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 7538.283686973253,
+        "hit_frame_slope": 60.15197913231864,
+        "gap_w": 14.561154462804215,
+        "gap_eps": 1.635007211800526,
+        "gap_power": 2.4767829525138665,
+        "enemy_gap_scale": 0.8385927900011381,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.5079177144382363,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.4567851509537746,
+        "goal_power": 0.6989840434863647,
+        "min_clear_w": 7.848199112019417,
+        "min_clear_scale": 2.7766096297099696,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 23.73346406885215,
+        "crowd_w": 2.0075206767771676,
+        "crowd_radius": 22.064171985615953,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "generation": 5,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30047
+        ],
+        [
+          3,
+          30048
+        ]
+      ],
+      "elapsed_sec": 321.688198192,
+      "agg_fps": 3634.286264061876,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 7538.283686973253,
+        "hit_frame_slope": 60.15197913231864,
+        "gap_w": 14.561154462804215,
+        "gap_eps": 1.635007211800526,
+        "gap_power": 2.4767829525138665,
+        "enemy_gap_scale": 0.8385927900011381,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.5079177144382363,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.4567851509537746,
+        "goal_power": 0.6989840434863647,
+        "min_clear_w": 7.848199112019417,
+        "min_clear_scale": 2.7766096297099696,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 23.73346406885215,
+        "crowd_w": 2.0075206767771676,
+        "crowd_radius": 22.064171985615953,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "generation": 6,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30049
+        ],
+        [
+          3,
+          30050
+        ]
+      ],
+      "elapsed_sec": 316.882572587,
+      "agg_fps": 3758.2218241838927,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 5000.0,
+        "hit_frame_slope": 44.28619905976668,
+        "gap_w": 25.1558385622628,
+        "gap_eps": 1.0,
+        "gap_power": 2.065148926167578,
+        "enemy_gap_scale": 0.602916961866593,
+        "rect_gap_scale": 0.8363307377756826,
+        "blast_gap_scale": 0.9041802620465414,
+        "wall_w": 0.06617088897285878,
+        "wall_margin": 5.682753440517951,
+        "goal_w": 0.28877089554358826,
+        "goal_power": 1.0,
+        "min_clear_w": 6.8269895829257194,
+        "min_clear_scale": 3.159161669986807,
+        "spawn_w": 1.56278056226521,
+        "kami_w": 1.6084790856650817,
+        "kami_radius": 28.0,
+        "crowd_w": 0.0,
+        "crowd_radius": 20.98360487102239,
+        "neutral_bias": 0.29754196348212003,
+        "switch_penalty": 0.5611956249536031
+      }
+    },
+    {
+      "generation": 7,
+      "games": [
+        [
+          2,
+          30034
+        ],
+        [
+          2,
+          30028
+        ],
+        [
+          3,
+          30029
+        ],
+        [
+          3,
+          30019
+        ],
+        [
+          2,
+          30051
+        ],
+        [
+          3,
+          30052
+        ]
+      ],
+      "elapsed_sec": 314.743318801,
+      "agg_fps": 3842.3722689555552,
+      "best_fitness": 22200.0,
+      "best_mean_frames": 18000.0,
+      "best_min_frames": 18000,
+      "best_capped": 6,
+      "baseline_mean_frames": null,
+      "best_genes": {
+        "hit_base": 4744.247877984787,
+        "hit_frame_slope": 41.810267913234966,
+        "gap_w": 11.12251405032907,
+        "gap_eps": 0.7822603565104237,
+        "gap_power": 1.8901300299158705,
+        "enemy_gap_scale": 1.4119208820789342,
+        "rect_gap_scale": 0.8266881220187056,
+        "blast_gap_scale": 1.2095161046110998,
+        "wall_w": 0.07107219348763388,
+        "wall_margin": 5.731195317589856,
+        "goal_w": 0.3801301797826652,
+        "goal_power": 1.41516665971963,
+        "min_clear_w": 7.93198443681431,
+        "min_clear_scale": 2.3787349689840416,
+        "spawn_w": 1.1666816425573856,
+        "kami_w": 1.4525766511445284,
+        "kami_radius": 28.598100244267968,
+        "crowd_w": 0.8112241889529437,
+        "crowd_radius": 19.97855326265755,
+        "neutral_bias": 0.4938287718225443,
+        "switch_penalty": 0.014136062750849058
+      }
+    }
+  ],
+  "val_tournament_40k": [
+    {
+      "index": 0,
+      "label": "baseline_default",
+      "mean_frames": 32251.6875,
+      "min_frames": 8993,
+      "capped": 9,
+      "games": 16,
+      "genes": {
+        "hit_base": 5000.0,
+        "hit_frame_slope": 50.0,
+        "gap_w": 12.0,
+        "gap_eps": 1.0,
+        "gap_power": 2.0,
+        "enemy_gap_scale": 1.0,
+        "rect_gap_scale": 1.0,
+        "blast_gap_scale": 1.0,
+        "wall_w": 0.05,
+        "wall_margin": 8.0,
+        "goal_w": 0.3,
+        "goal_power": 1.0,
+        "min_clear_w": 8.0,
+        "min_clear_scale": 3.0,
+        "spawn_w": 1.0,
+        "kami_w": 0.0,
+        "kami_radius": 28.0,
+        "crowd_w": 0.0,
+        "crowd_radius": 24.0,
+        "neutral_bias": 0.25,
+        "switch_penalty": 0.0
+      }
+    },
+    {
+      "index": 1,
+      "label": "evolved_elite_1",
+      "mean_frames": 24288.8125,
+      "min_frames": 1545,
+      "capped": 3,
+      "games": 16,
+      "genes": {
+        "hit_base": 4744.247877984787,
+        "hit_frame_slope": 41.810267913234966,
+        "gap_w": 11.12251405032907,
+        "gap_eps": 0.7822603565104237,
+        "gap_power": 1.8901300299158705,
+        "enemy_gap_scale": 1.4119208820789342,
+        "rect_gap_scale": 0.8266881220187056,
+        "blast_gap_scale": 1.2095161046110998,
+        "wall_w": 0.07107219348763388,
+        "wall_margin": 5.731195317589856,
+        "goal_w": 0.3801301797826652,
+        "goal_power": 1.41516665971963,
+        "min_clear_w": 7.93198443681431,
+        "min_clear_scale": 2.3787349689840416,
+        "spawn_w": 1.1666816425573856,
+        "kami_w": 1.4525766511445284,
+        "kami_radius": 28.598100244267968,
+        "crowd_w": 0.8112241889529437,
+        "crowd_radius": 19.97855326265755,
+        "neutral_bias": 0.4938287718225443,
+        "switch_penalty": 0.014136062750849058
+      }
+    },
+    {
+      "index": 2,
+      "label": "evolved_elite_2",
+      "mean_frames": 32182.75,
+      "min_frames": 4190,
+      "capped": 8,
+      "games": 16,
+      "genes": {
+        "hit_base": 4744.247877984787,
+        "hit_frame_slope": 41.15068041396672,
+        "gap_w": 11.12251405032907,
+        "gap_eps": 0.6944074307635425,
+        "gap_power": 1.9899369438710253,
+        "enemy_gap_scale": 1.3194806470523557,
+        "rect_gap_scale": 0.7247914279783738,
+        "blast_gap_scale": 1.6212311669879107,
+        "wall_w": 0.07189544031289376,
+        "wall_margin": 5.675743792362713,
+        "goal_w": 0.32740301879978556,
+        "goal_power": 1.2296010339276895,
+        "min_clear_w": 7.931984436814309,
+        "min_clear_scale": 1.7119348314730545,
+        "spawn_w": 0.7980746490617272,
+        "kami_w": 2.1909953027071927,
+        "kami_radius": 21.738661905434544,
+        "crowd_w": 0.8112241889529437,
+        "crowd_radius": 19.21377093520336,
+        "neutral_bias": 0.4227594869314392,
+        "switch_penalty": 0.014136062750849058
+      }
+    },
+    {
+      "index": 3,
+      "label": "evolved_elite_3",
+      "mean_frames": 23707.6875,
+      "min_frames": 2759,
+      "capped": 2,
+      "games": 16,
+      "genes": {
+        "hit_base": 3178.846548888399,
+        "hit_frame_slope": 45.760416502703976,
+        "gap_w": 10.728567608550343,
+        "gap_eps": 0.7291940819593217,
+        "gap_power": 2.5216073490451745,
+        "enemy_gap_scale": 1.397166504768019,
+        "rect_gap_scale": 0.5427266017137793,
+        "blast_gap_scale": 1.9583797499415676,
+        "wall_w": 0.05156984408719721,
+        "wall_margin": 6.54774455766918,
+        "goal_w": 0.38412981546300556,
+        "goal_power": 1.5335944887492234,
+        "min_clear_w": 9.92544086949435,
+        "min_clear_scale": 1.7929072824298347,
+        "spawn_w": 0.7386570158410873,
+        "kami_w": 3.1040470484378435,
+        "kami_radius": 21.70637226499608,
+        "crowd_w": 0.8951144589386124,
+        "crowd_radius": 19.55044430136471,
+        "neutral_bias": 0.20914534368622273,
+        "switch_penalty": 0.12487417445701171
+      }
+    }
+  ],
+  "winner_label": "evolved_elite_2",
+  "winner_genes": {
+    "hit_base": 4744.247877984787,
+    "hit_frame_slope": 41.15068041396672,
+    "gap_w": 11.12251405032907,
+    "gap_eps": 0.6944074307635425,
+    "gap_power": 1.9899369438710253,
+    "enemy_gap_scale": 1.3194806470523557,
+    "rect_gap_scale": 0.7247914279783738,
+    "blast_gap_scale": 1.6212311669879107,
+    "wall_w": 0.07189544031289376,
+    "wall_margin": 5.675743792362713,
+    "goal_w": 0.32740301879978556,
+    "goal_power": 1.2296010339276895,
+    "min_clear_w": 7.931984436814309,
+    "min_clear_scale": 1.7119348314730545,
+    "spawn_w": 0.7980746490617272,
+    "kami_w": 2.1909953027071927,
+    "kami_radius": 21.738661905434544,
+    "crowd_w": 0.8112241889529437,
+    "crowd_radius": 19.21377093520336,
+    "neutral_bias": 0.4227594869314392,
+    "switch_penalty": 0.014136062750849058
+  },
+  "neural_params": 12498,
+  "scalar_genes": 21
+}

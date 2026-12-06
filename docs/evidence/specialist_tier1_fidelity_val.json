@@ -36,20 +36,20 @@
       "horizon": 24,
       "cases": 6960,
       "engine_hits": 109,
-      "model_hits": 129,
-      "precision": 0.8449612403100775,
+      "model_hits": 110,
+      "precision": 0.990909090909091,
       "recall": 1.0,
-      "first_hit_mae": 0.009174311926605505
+      "first_hit_mae": 0.0
     },
     {
       "situation": "all",
       "horizon": 36,
       "cases": 6960,
       "engine_hits": 474,
-      "model_hits": 485,
-      "precision": 0.9731958762886598,
-      "recall": 0.9957805907172996,
-      "first_hit_mae": 0.11016949152542373
+      "model_hits": 470,
+      "precision": 1.0,
+      "recall": 0.9915611814345991,
+      "first_hit_mae": 0.00425531914893617
     },
     {
       "situation": "near wall",
@@ -186,20 +186,20 @@
       "horizon": 24,
       "cases": 2784,
       "engine_hits": 109,
-      "model_hits": 129,
-      "precision": 0.8449612403100775,
+      "model_hits": 110,
+      "precision": 0.990909090909091,
       "recall": 1.0,
-      "first_hit_mae": 0.009174311926605505
+      "first_hit_mae": 0.0
     },
     {
       "situation": "enemy contact",
       "horizon": 36,
       "cases": 2784,
       "engine_hits": 376,
-      "model_hits": 389,
-      "precision": 0.9665809768637532,
-      "recall": 1.0,
-      "first_hit_mae": 0.1356382978723404
+      "model_hits": 374,
+      "precision": 1.0,
+      "recall": 0.9946808510638298,
+      "first_hit_mae": 0.00267379679144385
     },
     {
       "situation": "kamikaze near",

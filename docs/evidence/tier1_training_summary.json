@@ -20,49 +20,71 @@
     "potential_net": 4737,
     "gamma": 1,
     "collision_net": 1441,
-    "player_net": 194,
+    "player_net": 38,
     "kamikaze_rate_net": 385,
-    "rebound_net": 3362,
+    "rebound_net": 3411,
     "lifecycle_net": 718,
-    "rect_net": 1038,
-    "total": 11876
+    "rect_net": 1767,
+    "total": 12498
   },
   "modules": {
     "player_net": {
-      "val_rmse": 0.003228783840313554,
-      "val_mae": 0.0012547292280942202,
-      "rollout36_mean_px": 0.041999204126539916,
-      "rollout36_max_px": 0.14046216824608343
+      "val_rmse": 4.825245456973435e-06,
+      "val_mae": 4.280378881194064e-06,
+      "rollout36_mean_px": 0.0006602061820748194,
+      "rollout36_max_px": 0.0058356895249147556,
+      "grid_max_px": 0.0058356895249147556,
+      "coast_max_px": 0.001652805351511688,
+      "interior_coast_max_px": 0.001330437497387038,
+      "val_rollout36_max_px": 0.0054740697902389
     },
     "kamikaze_rate_net": {
-      "val_rmse": 0.0029260562732815742,
-      "val_mae": 0.0017143035074695945
+      "val_rmse": 0.0025714251678436995,
+      "val_mae": 0.0015187386889010668
     },
     "rebound_net": {
-      "val_rmse": 0.06542019546031952,
-      "val_mae": 0.008082576096057892,
-      "rect_mov_prog1_rmse": 0.15144583582878113,
-      "rect_mov_prog_lt1_rmse": 0.11247265338897705,
-      "rect_stat_rmse": 0.12039239704608917,
-      "wall_bounce_rmse": 0.2445330172777176,
-      "wall_nobounce_rmse": 0.019757913425564766
+      "val_rmse": 0.05207882821559906,
+      "val_mae": 0.006329925265163183,
+      "val_cls_acc_mean": 0.9939910769462585,
+      "val_cls_acc_min": 0.9939910769462585,
+      "bounce_cls_acc": 0.9939910769462585,
+      "rect_mov_prog1_rmse": 0.16739176213741302,
+      "rect_mov_prog_lt1_rmse": 0.08863426744937897,
+      "rect_stat_rmse": 0.10232705622911453,
+      "wall_bounce_rmse": 0.12897224724292755,
+      "wall_nobounce_rmse": 0.014160716906189919,
+      "wall_left_err": 0.005037759988470374,
+      "wall_right_err": 0.02414112895802861,
+      "wall_top_err": 0.016293618443490837,
+      "wall_bottom_err": 0.04648357106945975,
+      "max_wall_err": 0.04648357106945975,
+      "max_prewall_err": 0.0,
+      "rect_stat_bounce_err": 0.047673962778491195,
+      "rect_mov_bounce_err": 0.09458103131819272,
+      "max_rect_bounce_err": 0.09458103131819272
     },
     "lifecycle_net": {
-      "val_reg_rmse": 0.02014702931046486,
-      "val_cls_acc_mean": 0.9999373555183411,
-      "val_cls_acc_min": 0.9996867775917053
+      "val_reg_rmse": 0.01796274445950985,
+      "val_cls_acc_mean": 0.9999452352523803,
+      "val_cls_acc_min": 0.9997261762619019
     },
     "rect_net": {
-      "val_reg_rmse": 0.04246782884001732,
-      "val_cls_acc_mean": 0.9989218711853027,
-      "val_cls_acc_min": 0.9989218711853027
+      "val_rmse": 0.005846977699548006,
+      "val_mae": 0.0004273894301149994,
+      "val_cls_acc_mean": 0.9995664954185486,
+      "val_cls_acc_min": 0.9993444681167603,
+      "charge_lethal_steps": 28.0,
+      "late_lethal_steps": 6.0,
+      "turned_off_after_lethal": 1.0,
+      "narrow_mover_abs_dvy": 0.0,
+      "max_36f_drift_px": 9.947598300641403e-14
     }
   },
   "row_counts": {
-    "player": 54788,
-    "kamikaze_rate": 60498,
+    "player": 66786,
+    "kamikaze_rate": 73986,
     "rebound": 103411,
-    "lifecycle": 38558,
-    "rects": 246208
+    "lifecycle": 44695,
+    "rects": 627472
   }
 }

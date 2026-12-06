@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 622" width="1120" height="622">
+<defs>
+  <pattern id="dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <circle cx="10" cy="10" r="1.25" fill="#d9d8e4" />
+  </pattern>
+  <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="116%">
+    <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#181726" flood-opacity="0.06" />
+  </filter>
+  <filter id="pill-shadow" x="-10%" y="-15%" width="120%" height="140%">
+    <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#181726" flood-opacity="0.05" />
+  </filter>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#8e8d9e" />
+  </marker>
+  <marker id="arrow-stream" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7467d4" />
+  </marker>
+</defs>
+<style>
+  .sans { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mono { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; }
+  .pill-txt { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: #24232e; }
+  .edge-line { fill: none; stroke: #8e8d9e; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .stream-line { fill: none; stroke: #7467d4; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .loop-line { fill: none; stroke: #7467d4; stroke-width: 1.8; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<rect width="1120" height="622" fill="#ffffff" />
+<rect x="6.0" y="6.0" width="212.0" height="498.0" rx="12" fill="#e8eefc" fill-opacity="0.45" stroke="#93a9e6" stroke-width="2" stroke-dasharray="8 5" />
+<rect x="16.0" y="16.0" width="69.5" height="25.0" rx="12.5" fill="#93a9e6" stroke="#93a9e6" stroke-width="1.3" />
+<text x="50.8" y="33.8" class="sans" font-size="15" font-weight="600" fill="#ffffff" text-anchor="middle">TIER 3</text>
+<text x="18.0" y="64.0" class="sans" font-size="18" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Privileged State</text>
+<text x="18.0" y="86.0" class="sans" font-size="15" font-weight="400" fill="#6c6b7d" text-anchor="start" xml:space="preserve">exact, not learned</text>
+<rect x="16.0" y="104.0" width="192.0" height="86.0" rx="8.0" fill="#ffffff" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="28.0" y="138.0" class="sans" font-size="17" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Player</text>
+<text x="28.0" y="164.0" class="sans" font-size="16" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">position, velocity</text>
+<rect x="16.0" y="202.0" width="192.0" height="86.0" rx="8.0" fill="#ffffff" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="28.0" y="236.0" class="sans" font-size="17" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Enemies</text>
+<text x="28.0" y="262.0" class="sans" font-size="16" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">box, velocity, kind</text>
+<rect x="16.0" y="300.0" width="192.0" height="86.0" rx="8.0" fill="#ffffff" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="28.0" y="334.0" class="sans" font-size="17" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Pattern rectangles</text>
+<text x="28.0" y="360.0" class="sans" font-size="16" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">box, warning, trend</text>
+<rect x="16.0" y="398.0" width="192.0" height="86.0" rx="8.0" fill="#ffffff" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="28.0" y="432.0" class="sans" font-size="17" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Game context</text>
+<text x="28.0" y="458.0" class="sans" font-size="16" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">speed, difficulty</text>
+<rect x="246.0" y="6.0" width="548.0" height="498.0" rx="12" fill="#e9f5ed" fill-opacity="0.45" stroke="#86c29a" stroke-width="2" />
+<rect x="256.0" y="16.0" width="69.5" height="25.0" rx="12.5" fill="#86c29a" stroke="#86c29a" stroke-width="1.3" />
+<text x="290.8" y="33.8" class="sans" font-size="15" font-weight="600" fill="#ffffff" text-anchor="middle">TIER 1</text>
+<rect x="647.0" y="16.0" width="136.9" height="24.0" rx="12.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="715.5" y="33.2" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="middle">12,498 params</text>
+<text x="333.5" y="35.0" class="sans" font-size="18" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Learned World Model</text>
+<rect x="258.0" y="52.0" width="524.0" height="62.0" rx="9.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.70" filter="url(#card-shadow)" />
+<rect x="710.2" y="60.0" width="63.8" height="24.0" rx="12.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.3" />
+<text x="742.1" y="77.2" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="middle">1,767</text>
+<text x="270.0" y="78.0" class="sans" font-size="18.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Pre-Rollout: RectDynamicsNet</text>
+<text x="270.0" y="101.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">rectangle frames t = 1 to 36, computed once, shared</text>
+<rect x="263.0" y="143.0" width="519.0" height="356.0" rx="10.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.00" />
+<rect x="258.0" y="138.0" width="519.0" height="356.0" rx="10.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.80" />
+<text x="270.0" y="162.0" class="sans" font-size="17" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Imagined rollout: 36 frames for each of 9 actions</text>
+<path d="M 520.0 114.0 L 520.0 138.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="270.0" y="176.0" width="462.0" height="60.0" rx="9.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.70" filter="url(#card-shadow)" />
+<rect x="687.7" y="184.0" width="36.3" height="24.0" rx="12.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.3" />
+<text x="705.9" y="201.2" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="middle">38</text>
+<text x="282.0" y="202.0" class="sans" font-size="18.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Player Dynamics</text>
+<text x="282.0" y="225.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">learned thrust, drag, and wall clamp</text>
+<rect x="270.0" y="254.0" width="462.0" height="60.0" rx="9.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.70" filter="url(#card-shadow)" />
+<rect x="660.2" y="262.0" width="63.8" height="24.0" rx="12.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.3" />
+<text x="692.1" y="279.2" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="middle">4,738</text>
+<text x="282.0" y="280.0" class="sans" font-size="18.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">HNN Potential and Dissipation</text>
+<text x="282.0" y="303.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">smooth enemy flight: learned potential, damping</text>
+<rect x="270.0" y="332.0" width="462.0" height="154.0" rx="9.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.70" filter="url(#card-shadow)" />
+<rect x="660.2" y="340.0" width="63.8" height="24.0" rx="12.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.3" />
+<text x="692.1" y="357.2" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="middle">5,955</text>
+<text x="282.0" y="358.0" class="sans" font-size="18.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Learned Event Core</text>
+<rect x="280.0" y="368.0" width="216.0" height="52.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="289.0" y="399.5" class="sans" font-size="15.5" font-weight="600" fill="#2d6a43" text-anchor="start" xml:space="preserve">Kamikaze clock</text>
+<text x="488.0" y="399.5" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="end" xml:space="preserve">385</text>
+<rect x="506.0" y="368.0" width="216.0" height="52.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="515.0" y="399.5" class="sans" font-size="15.5" font-weight="600" fill="#2d6a43" text-anchor="start" xml:space="preserve">Rebound</text>
+<text x="714.0" y="399.5" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="end" xml:space="preserve">3,411</text>
+<rect x="280.0" y="426.0" width="216.0" height="52.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="289.0" y="457.5" class="sans" font-size="15.5" font-weight="600" fill="#2d6a43" text-anchor="start" xml:space="preserve">Pair collision</text>
+<text x="488.0" y="457.5" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="end" xml:space="preserve">1,441</text>
+<rect x="506.0" y="426.0" width="216.0" height="52.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="515.0" y="457.5" class="sans" font-size="15.5" font-weight="600" fill="#2d6a43" text-anchor="start" xml:space="preserve">Blast lifecycle</text>
+<text x="714.0" y="457.5" class="mono" font-size="15" font-weight="600" fill="#2d6a43" text-anchor="end" xml:space="preserve">718</text>
+<path d="M 501.0 236.0 L 501.0 254.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 501.0 314.0 L 501.0 332.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 732.0 409.0 L 754.0 409.0 L 754.0 206.0 L 732.0 206.0" class="loop-line" marker-end="url(#arrow-stream)" />
+<g transform="rotate(-90 768.0 307.5)">
+<text x="768.0" y="312.5" class="sans" font-size="15" font-weight="600" fill="#7467d4" text-anchor="middle" xml:space="preserve">state t to t+1</text>
+</g>
+<rect x="822.0" y="6.0" width="292.0" height="406.0" rx="12" fill="#fbe9ef" fill-opacity="0.45" stroke="#d998ad" stroke-width="2" />
+<rect x="832.0" y="16.0" width="69.5" height="25.0" rx="12.5" fill="#d998ad" stroke="#d998ad" stroke-width="1.3" />
+<text x="866.8" y="33.8" class="sans" font-size="15" font-weight="600" fill="#ffffff" text-anchor="middle">TIER 2</text>
+<text x="909.5" y="35.0" class="sans" font-size="18" font-weight="700" fill="#8c3452" text-anchor="start" xml:space="preserve">Value and Spawn</text>
+<text x="834.0" y="62.0" class="sans" font-size="15.5" font-weight="400" fill="#6c6b7d" text-anchor="start" xml:space="preserve">one head scores each rollout</text>
+<rect x="832.0" y="74.0" width="272.0" height="76.0" rx="9.0" fill="#ffffff" stroke="#d998ad" stroke-width="1.70" filter="url(#card-shadow)" />
+<text x="844.0" y="100.0" class="sans" font-size="17" font-weight="700" fill="#8c3452" text-anchor="start" xml:space="preserve">Default Clearance</text>
+<text x="844.0" y="123.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">fixed cost weights</text>
+<text x="844.0" y="143.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">empirical spawn table</text>
+<rect x="832.0" y="160.0" width="272.0" height="76.0" rx="9.0" fill="#ffffff" stroke="#e2a57c" stroke-width="1.70" filter="url(#card-shadow)" />
+<text x="844.0" y="186.0" class="sans" font-size="17" font-weight="700" fill="#994d1d" text-anchor="start" xml:space="preserve">Arm A: Utility</text>
+<text x="844.0" y="209.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">25 evolved scalar genes</text>
+<text x="844.0" y="229.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">empirical spawn table</text>
+<rect x="832.0" y="246.0" width="272.0" height="158.0" rx="9.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.70" filter="url(#card-shadow)" />
+<rect x="1023.1" y="254.0" width="72.9" height="24.0" rx="12.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.3" />
+<text x="1059.5" y="271.2" class="mono" font-size="15" font-weight="600" fill="#3b3275" text-anchor="middle">+1,854</text>
+<text x="844.0" y="272.0" class="sans" font-size="17" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Arm B: Neural</text>
+<text x="844.0" y="295.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">SpawnDensityNet: 97</text>
+<text x="844.0" y="315.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">3-tap DeepSets value: 1,757</text>
+<text x="844.0" y="335.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">plus 11 calibrated scalars</text>
+<text x="844.0" y="355.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">replaces the spawn table</text>
+<text x="844.0" y="375.0" class="sans" font-size="16.0" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">total with Tier 1: 14,352</text>
+<rect x="822.0" y="440.0" width="292.0" height="64.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="2.20" filter="url(#card-shadow)" />
+<text x="968.0" y="466.0" class="sans" font-size="18" font-weight="700" fill="#8c3452" text-anchor="middle" xml:space="preserve">Action Selection</text>
+<text x="968.0" y="490.0" class="sans" font-size="16" font-weight="400" fill="#24232e" text-anchor="middle" xml:space="preserve">argmin over 9 rollout costs</text>
+<path d="M 968.0 412.0 L 968.0 440.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 218.0 83.0 L 246.0 83.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<path d="M 218.0 284.0 L 246.0 284.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<path d="M 794.0 284.0 L 822.0 284.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="6.0" y="530.0" width="1108.0" height="46.0" rx="9.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.70" />
+<text x="560.0" y="559.0" class="sans" font-size="17" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">Dodge engine (PICO-8 rules): one decision every frame</text>
+<path d="M 968.0 504.0 L 968.0 530.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<text x="980.0" y="523.0" class="sans" font-size="15" font-weight="600" fill="#7467d4" text-anchor="start" xml:space="preserve">chosen action</text>
+<path d="M 112.0 530.0 L 112.0 504.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<text x="124.0" y="523.0" class="sans" font-size="15" font-weight="600" fill="#7467d4" text-anchor="start" xml:space="preserve">next state</text>
+<rect x="33.4" y="592" width="18" height="18" rx="4" fill="#e8eefc" stroke="#93a9e6" stroke-width="2" />
+<text x="58.4" y="606.0" class="sans" font-size="15.5" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Privileged input</text>
+<rect x="221.8" y="592" width="18" height="18" rx="4" fill="#e9f5ed" stroke="#86c29a" stroke-width="2" />
+<text x="246.8" y="606.0" class="sans" font-size="15.5" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Learned network</text>
+<rect x="401.6" y="592" width="18" height="18" rx="4" fill="#f1effa" stroke="#776bc6" stroke-width="2" />
+<text x="426.6" y="606.0" class="sans" font-size="15.5" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Rollout loop</text>
+<rect x="556.0" y="592" width="18" height="18" rx="4" fill="#fce8d9" stroke="#e2a57c" stroke-width="2" />
+<text x="581.0" y="606.0" class="sans" font-size="15.5" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Evolved scalars</text>
+<rect x="735.8" y="592" width="18" height="18" rx="4" fill="#fbe9ef" stroke="#d998ad" stroke-width="2" />
+<text x="760.8" y="606.0" class="sans" font-size="15.5" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Scoring and selection</text>
+<rect x="966.9" y="592" width="18" height="18" rx="4" fill="#f0eff5" stroke="#b8b7c8" stroke-width="2" />
+<text x="991.9" y="606.0" class="sans" font-size="15.5" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Environment</text>
+</svg>

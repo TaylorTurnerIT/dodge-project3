@@ -56,10 +56,13 @@ def test_tier1_schema_and_param_budget() -> None:
         + _layer_params(spec["lifecycle_net"])
         + _layer_params(spec["rect_net"])
     )
-    assert total == 11_876
+    assert total == 12_498
     assert len(spec["player_net"][0]["weights"][0]) == 3
     assert len(spec["player_net"][-1]["bias"]) == 2
-    for key in ("player_net", "rebound_net"):
+    assert len(spec["rebound_net"][-1]["bias"]) == 3
+    assert len(spec["rect_net"][0]["weights"][0]) == 14
+    assert len(spec["rect_net"][-1]["bias"]) == 7
+    for key in ("player_net", "rebound_net", "rect_net"):
         layers = spec[key]
         assert len(layers) >= 2
         for hidden in layers[:-1]:

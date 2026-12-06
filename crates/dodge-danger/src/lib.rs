@@ -1148,7 +1148,8 @@ fn decide_inner(
             let model =
                 hnnplan::installed().ok_or("no physics model installed (use --physics-model)")?;
             if need_diagnostics {
-                let (action, costs) = hnnplan::choose(model, game, config.horizon);
+                let (action, costs) =
+                    hnnplan::choose_with_prev(model, game, config.horizon, Some(previous));
                 let rollout = rollout_action(game, action, config.horizon)?;
                 Ok(Decision {
                     action,
@@ -1158,7 +1159,8 @@ fn decide_inner(
                     costs: Some(costs),
                 })
             } else {
-                let (action, costs) = hnnplan::choose_fast(model, game, config.horizon);
+                let (action, costs) =
+                    hnnplan::choose_fast_with_prev(model, game, config.horizon, Some(previous));
                 Ok(Decision {
                     action,
                     ttc: config.horizon + 1,
@@ -1214,6 +1216,37 @@ fn decide_inner(
     }
 }
 
+/// Tracks the rolling Lookahead Heat-Goal coordinate across frames identically to `run_episode`.
+#[derive(Default)]
+pub struct HeatGoalTracker {
+    field: Option<HeatField>,
+    goal: (f64, f64),
+}
+
+impl HeatGoalTracker {
+    pub fn new() -> Self {
+        Self {
+            field: None,
+            goal: (PLAYFIELD / 2.0, PLAYFIELD / 2.0),
+        }
+    }
+
+    pub fn update(&mut self, game: &NativeGame, frame: u32, config: &DangerConfig) -> (f64, f64) {
+        if self.field.is_none() || frame % config.goal_every == 0 {
+            let mut next = compute_heat(game, config);
+            if let Some(previous) = &self.field {
+                let jump = (next.goal.0 - previous.goal.0).hypot(next.goal.1 - previous.goal.1);
+                if jump < 8.0 && next.goal_score <= previous.goal_score + 1.0 {
+                    next.goal = previous.goal;
+                }
+            }
+            self.goal = next.goal;
+            self.field = Some(next);
+        }
+        self.goal
+    }
+}
+
 fn lookahead(
     game: &NativeGame,
     goal: (f64, f64),
@@ -1221,6 +1254,17 @@ fn lookahead(
     previous: Action,
 ) -> Result<Decision, String> {
     lookahead_inner(game, goal, config, previous, true)
+}
+
+/// Exact lookahead teacher action and all nine action costs (`Action::ALL` order).
+pub fn lookahead_teacher_costs(
+    game: &NativeGame,
+    goal: (f64, f64),
+    config: &DangerConfig,
+    previous: Action,
+) -> Result<(Action, [f64; 9]), String> {
+    let decision = lookahead_inner(game, goal, config, previous, false)?;
+    Ok((decision.action, decision.costs.unwrap_or([f64::INFINITY; 9])))
 }
 
 fn lookahead_inner(

@@ -36,8 +36,8 @@
       "horizon": 24,
       "cases": 5220,
       "engine_hits": 82,
-      "model_hits": 98,
-      "precision": 0.8367346938775511,
+      "model_hits": 82,
+      "precision": 1.0,
       "recall": 1.0,
       "first_hit_mae": 0.0
     },
@@ -46,10 +46,10 @@
       "horizon": 36,
       "cases": 5220,
       "engine_hits": 357,
-      "model_hits": 365,
-      "precision": 0.9726027397260274,
-      "recall": 0.9943977591036415,
-      "first_hit_mae": 0.09014084507042254
+      "model_hits": 356,
+      "precision": 1.0,
+      "recall": 0.9971988795518207,
+      "first_hit_mae": 0.008426966292134831
     },
     {
       "situation": "near wall",
@@ -186,8 +186,8 @@
       "horizon": 24,
       "cases": 2088,
       "engine_hits": 82,
-      "model_hits": 98,
-      "precision": 0.8367346938775511,
+      "model_hits": 82,
+      "precision": 1.0,
       "recall": 1.0,
       "first_hit_mae": 0.0
     },
@@ -196,10 +196,10 @@
       "horizon": 36,
       "cases": 2088,
       "engine_hits": 284,
-      "model_hits": 293,
-      "precision": 0.9658703071672355,
-      "recall": 0.9964788732394366,
-      "first_hit_mae": 0.10247349823321555
+      "model_hits": 284,
+      "precision": 1.0,
+      "recall": 1.0,
+      "first_hit_mae": 0.0
     },
     {
       "situation": "kamikaze near",

@@ -10,10 +10,10 @@
 //! stays what it is now, an enemy bounces off the arena edge (sign flip at -2 and 129 - size, as
 //! seen in replays), and what else it learns is in the event layer.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use dodge_core::{Action, NativeGame};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::box_clearance;
 
@@ -41,24 +41,161 @@ pub(crate) fn kamikaze_margin() -> (f64, f64) {
     })
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Activation {
+pub enum Activation {
     #[default]
     Tanh,
     Relu,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-struct Layer {
-    weights: Vec<Vec<f64>>,
-    bias: Vec<f64>,
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Layer {
+    pub weights: Vec<Vec<f64>>,
+    pub bias: Vec<f64>,
     #[serde(default)]
-    activation: Activation,
+    pub activation: Activation,
     #[serde(skip)]
     flat_weights: Vec<f64>,
     #[serde(skip)]
     in_dim: usize,
+}
+
+/// Parametric rollout utility cost for Tier 2 Arm A (`UtilityCost::default()` matches Tier 1.1).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct UtilityCost {
+    pub hit_base: f64,
+    pub hit_frame_slope: f64,
+    pub gap_w: f64,
+    pub gap_eps: f64,
+    pub gap_power: f64,
+    pub enemy_gap_scale: f64,
+    pub rect_gap_scale: f64,
+    pub blast_gap_scale: f64,
+    pub wall_w: f64,
+    pub wall_margin: f64,
+    pub goal_w: f64,
+    pub goal_power: f64,
+    pub min_clear_w: f64,
+    pub min_clear_scale: f64,
+    pub spawn_w: f64,
+    pub kami_w: f64,
+    pub kami_radius: f64,
+    pub crowd_w: f64,
+    pub crowd_radius: f64,
+    pub neutral_bias: f64,
+    pub switch_penalty: f64,
+    pub closing_w: f64,
+    pub corner_w: f64,
+    pub corner_margin: f64,
+    pub centroid_w: f64,
+}
+
+impl Default for UtilityCost {
+    fn default() -> Self {
+        Self {
+            hit_base: 5_000.0,
+            hit_frame_slope: 50.0,
+            gap_w: 12.0,
+            gap_eps: 1.0,
+            gap_power: 2.0,
+            enemy_gap_scale: 1.0,
+            rect_gap_scale: 1.0,
+            blast_gap_scale: 1.0,
+            wall_w: 0.05,
+            wall_margin: 8.0,
+            goal_w: GOAL_WEIGHT,
+            goal_power: 1.0,
+            min_clear_w: 8.0,
+            min_clear_scale: 3.0,
+            spawn_w: 1.0,
+            kami_w: 0.0,
+            kami_radius: 28.0,
+            crowd_w: 0.0,
+            crowd_radius: 24.0,
+            neutral_bias: 0.25,
+            switch_penalty: 0.0,
+            closing_w: 0.0,
+            corner_w: 0.0,
+            corner_margin: 20.0,
+            centroid_w: 0.0,
+        }
+    }
+}
+
+/// Permutation-invariant DeepSets value network for Tier 2 Arm B (single or multi-tap).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct DeepSetsValueNet {
+    pub enemy_enc: Vec<Layer>,
+    pub rect_enc: Vec<Layer>,
+    pub head: Vec<Layer>,
+    pub hit_base: f64,
+    pub hit_frame_slope: f64,
+    pub value_w: f64,
+    pub min_clear_w: f64,
+    pub min_clear_scale: f64,
+    pub spawn_w: f64,
+    pub neutral_bias: f64,
+    pub switch_penalty: f64,
+    pub tap_frames: Vec<u32>,
+    pub tap_weights: Vec<f64>,
+    pub entity_radius: f64,
+}
+
+impl Default for DeepSetsValueNet {
+    fn default() -> Self {
+        Self {
+            enemy_enc: Vec::new(),
+            rect_enc: Vec::new(),
+            head: Vec::new(),
+            hit_base: 5_000.0,
+            hit_frame_slope: 50.0,
+            value_w: 1.0,
+            min_clear_w: 8.0,
+            min_clear_scale: 3.0,
+            spawn_w: 1.0,
+            neutral_bias: 0.25,
+            switch_penalty: 0.0,
+            tap_frames: Vec::new(),
+            tap_weights: Vec::new(),
+            entity_radius: 0.0,
+        }
+    }
+}
+
+/// Permutation-invariant set features extracted at a rollout state.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct DeepSetsFeatures {
+    pub global: [f64; 6],
+    pub enemies: Vec<[f64; 10]>,
+    pub rects: Vec<[f64; 9]>,
+}
+
+/// Imagined rollout features returned for each of the 9 actions (`Action::ALL` order).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct ActionRolloutFeatures {
+    pub first_hit: Option<u32>,
+    pub min_gap: f64,
+    pub spawn_risk_sum: f64,
+    pub features: DeepSetsFeatures,
+}
+
+/// One horizon tap captured inside an imagined rollout (`frame`, set features).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct TapSample {
+    pub frame: u32,
+    pub features: DeepSetsFeatures,
+}
+
+/// Multi-tap imagined rollout features returned for each of the 9 candidate actions.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct ActionMultiTapFeatures {
+    pub first_hit: Option<u32>,
+    pub min_gap: f64,
+    pub spawn_risk_sum: f64,
+    pub taps: Vec<TapSample>,
 }
 
 /// Learned pair-collision classifier (`hnn/events.py`).
@@ -116,12 +253,21 @@ pub struct PhysicsModel {
     /// Tier 1 learned blast and dying lifecycle network (`8 -> 24 -> 16 -> 6`).
     #[serde(default)]
     lifecycle_net: Option<Vec<Layer>>,
-    /// Tier 1 learned pattern-rectangle evolution network (`11 -> 24 -> 24 -> 6`).
+    /// Tier 1 learned pattern-rectangle evolution network (`14 -> 32 -> 32 -> 7`).
     #[serde(default)]
     rect_net: Option<Vec<Layer>>,
-    /// The learned force sampled on a grid, built once on load. See `ForceTable`.
+    /// Tier 2 Arm B learned spatial spawn density network (`4 -> 16 -> 1`).
+    #[serde(default)]
+    pub spawn_net: Option<Vec<Layer>>,
+    /// Tier 2 Arm A parametric 21-gene rollout utility cost.
+    #[serde(default)]
+    pub utility_cost: Option<UtilityCost>,
+    /// Tier 2 Arm B DeepSets terminal value network + 8 scalars.
+    #[serde(default)]
+    pub value_net: Option<DeepSetsValueNet>,
+    /// The learned force sampled on a grid, built once on load and shared across clones.
     #[serde(skip)]
-    table: Option<ForceTable>,
+    table: Option<Arc<ForceTable>>,
     /// Precomputed `lifecycle_net` outputs for healthy idle adult enemies
     /// (`growing ∈ {false, true} × kind ∈ {0, 1} × size ∈ {3, 4, 5, 6}`).
     #[serde(skip)]
@@ -528,19 +674,19 @@ fn flatten_layers(layers: &mut [Layer]) {
     }
 }
 
-/// Zero-allocation stack-buffered MLP forward pass for widths `<= 64`.
+/// Zero-allocation stack-buffered MLP forward pass for widths `<= 128`.
 #[inline]
 fn mlp_forward_vec<const OUT: usize>(layers: &[Layer], input: &[f64]) -> [f64; OUT] {
-    let mut buf_a = [0.0_f64; 64];
-    let mut buf_b = [0.0_f64; 64];
-    let n_in = input.len().min(64);
+    let mut buf_a = [0.0_f64; 128];
+    let mut buf_b = [0.0_f64; 128];
+    let n_in = input.len().min(128);
     buf_a[..n_in].copy_from_slice(&input[..n_in]);
     let mut cur_len = n_in;
     let last = layers.len().saturating_sub(1);
     for (index, layer) in layers.iter().enumerate() {
         let is_last = index == last;
         let act = layer.activation;
-        let out_len = layer.bias.len().min(64);
+        let out_len = layer.bias.len().min(128);
         if !layer.flat_weights.is_empty() && layer.in_dim > 0 {
             let act_in = &buf_a[..cur_len.min(layer.in_dim)];
             for ((row, &bias), dst) in layer
@@ -668,49 +814,116 @@ fn apply_rebound_net(
         game_speed,
         difficulty,
     );
-    let delta = mlp_forward_vec::<2>(layers, &input);
-    body.vx += delta[0];
-    body.vy += delta[1];
+    let out_dim = layers.last().map_or(2, |l| l.bias.len());
+    if out_dim >= 3 {
+        let out = mlp_forward_vec::<3>(layers, &input);
+        if out[2] > 0.0 {
+            body.vx += out[0];
+            body.vy += out[1];
+        }
+    } else {
+        let delta = mlp_forward_vec::<2>(layers, &input);
+        body.vx += delta[0];
+        body.vy += delta[1];
+    }
 }
 
 #[inline]
-fn eval_rect_net(layers: &[Layer], rect: &RectBody, trend: f64) -> [f64; 6] {
-    let input = [
-        rect.x / 128.0,
-        rect.y / 128.0,
-        rect.w / 128.0,
-        rect.h / 128.0,
-        rect.vx / 4.0,
-        rect.vy / 4.0,
-        rect.vw / 4.0,
-        rect.vh / 4.0,
-        rect.progress / 2.0,
-        trend,
-        if rect.moving { 1.0 } else { 0.0 },
-    ];
-    mlp_forward_vec::<6>(layers, &input)
+fn eval_rect_net(layers: &[Layer], rect: &RectBody) -> [f64; 7] {
+    let in_dim = layers
+        .first()
+        .map_or(0, |l| if l.in_dim > 0 { l.in_dim } else { l.weights.first().map_or(0, Vec::len) });
+    let out_dim = layers.last().map_or(6, |l| l.bias.len());
+    let forward = |inp: &[f64]| -> [f64; 7] {
+        if out_dim >= 7 {
+            mlp_forward_vec::<7>(layers, inp)
+        } else {
+            let o = mlp_forward_vec::<6>(layers, inp);
+            [o[0], o[1], o[2], o[3], o[4], o[5], 1.0]
+        }
+    };
+    if in_dim >= 14 {
+        let lethal_age_norm = rect
+            .lethal_age
+            .map_or(0.0, |age| (f64::from(age) / 512.0).min(1.5));
+        let input = [
+            rect.x / 128.0,
+            rect.y / 128.0,
+            rect.w / 128.0,
+            rect.h / 128.0,
+            rect.vx / 4.0,
+            rect.vy / 4.0,
+            rect.vw / 4.0,
+            rect.vh / 4.0,
+            rect.progress / 2.0,
+            rect.trend,
+            if rect.moving { 1.0 } else { 0.0 },
+            lethal_age_norm,
+            if rect.oscillating[0] { 1.0 } else { 0.0 },
+            if rect.oscillating[1] { 1.0 } else { 0.0 },
+        ];
+        forward(&input)
+    } else {
+        let input = [
+            rect.x / 128.0,
+            rect.y / 128.0,
+            rect.w / 128.0,
+            rect.h / 128.0,
+            rect.vx / 4.0,
+            rect.vy / 4.0,
+            rect.vw / 4.0,
+            rect.vh / 4.0,
+            rect.progress / 2.0,
+            rect.trend,
+            if rect.moving { 1.0 } else { 0.0 },
+        ];
+        forward(&input)
+    }
 }
 
 #[inline]
 fn step_rect_net(rect_net: &[Layer], rect: &mut RectBody) {
-    let out = eval_rect_net(rect_net, rect, rect.trend);
-    rect.vx += out[0];
-    rect.vy += out[1];
-    rect.vw += out[2];
-    rect.vh += out[3];
+    let was_lethal = rect.lethal;
+    let prev_vw = rect.vw;
+    let prev_vh = rect.vh;
+    let out = eval_rect_net(rect_net, rect);
+    if out[6] > 0.0 {
+        rect.vx += out[0];
+        rect.vy += out[1];
+        rect.vw += out[2];
+        rect.vh += out[3];
+    }
     rect.x += rect.vx;
     rect.y += rect.vy;
     rect.w = (rect.w + rect.vw).max(0.0);
     rect.h = (rect.h + rect.vh).max(0.0);
-    rect.progress = (rect.progress + out[4]).max(0.0);
-    rect.trend = if out[4] > 0.005 {
+    rect.oscillating = [
+        rect.moving && rect.vw.abs() > 0.05 && (prev_vw + rect.vw).abs() < 0.1,
+        rect.moving && rect.vh.abs() > 0.05 && (prev_vh + rect.vh).abs() < 0.1,
+    ];
+    let prev_prog = rect.progress;
+    rect.progress = (rect.progress + out[4]).clamp(0.0, 2.0);
+    let actual_dprog = rect.progress - prev_prog;
+    rect.trend = if actual_dprog > 0.010 {
         1.0
-    } else if out[4] < -0.005 {
+    } else if actual_dprog < -0.010 {
         -1.0
     } else {
         0.0
     };
     rect.lethal = out[5] > 0.0;
+    if !rect.moving && was_lethal && !rect.lethal {
+        rect.trend = -1.0;
+    }
+    if !rect.moving && rect.lethal {
+        rect.lethal_age = Some(if was_lethal {
+            rect.lethal_age.map_or(1, |age| age.saturating_add(1))
+        } else {
+            1
+        });
+    } else {
+        rect.lethal_age = None;
+    }
 }
 
 fn preroll_rect_net(
@@ -719,7 +932,7 @@ fn preroll_rect_net(
     horizon: u32,
 ) -> Vec<Vec<RectBody>> {
     for rect in &mut rects {
-        rect.lethal = eval_rect_net(rect_net, rect, 0.0)[5] > 0.0;
+        rect.lethal = eval_rect_net(rect_net, rect)[5] > 0.0;
     }
     let mut frames = Vec::with_capacity(horizon as usize + 1);
     frames.push(rects.clone());
@@ -803,6 +1016,7 @@ fn apply_lifecycle_net(
     for (idx, body) in enemies.iter_mut().enumerate() {
         let pair_c = *pair_collided.get(idx).unwrap_or(&false);
         let rect_ov = *rect_lethal_ov.get(idx).unwrap_or(&false);
+        let growing = body.blast && body.growing;
         let size_int = body.size as usize;
         let out = if let Some(cache) = idle_cache
             && !body.blast
@@ -814,11 +1028,11 @@ fn apply_lifecycle_net(
             && (3..=6).contains(&size_int)
             && body.size == size_int as f64
         {
-            cache[usize::from(body.growing) * 8 + body.kind * 4 + (size_int - 3)]
+            cache[usize::from(growing) * 8 + body.kind * 4 + (size_int - 3)]
         } else {
             let input = [
                 body.size / 30.0,
-                if body.growing { 1.0 } else { 0.0 },
+                if growing { 1.0 } else { 0.0 },
                 if body.dying { 1.0 } else { 0.0 },
                 if body.collision_delay { 1.0 } else { 0.0 },
                 body.kind as f64,
@@ -933,7 +1147,15 @@ impl PhysicsModel {
         if let Some(layers) = &mut model.rect_net {
             flatten_layers(layers);
         }
-        model.table = Some(model.build_table());
+        if let Some(layers) = &mut model.spawn_net {
+            flatten_layers(layers);
+        }
+        if let Some(vnet) = &mut model.value_net {
+            flatten_layers(&mut vnet.enemy_enc);
+            flatten_layers(&mut vnet.rect_enc);
+            flatten_layers(&mut vnet.head);
+        }
+        model.table = Some(Arc::new(model.build_table()));
         Ok(model)
     }
 
@@ -1659,7 +1881,177 @@ fn hits(px: f64, py: f64, size: f64, body: &Body) -> bool {
 }
 
 fn wall_penalty(x: f64, y: f64) -> f64 {
-    (8.0 - x).max(0.0) + (x - 120.0).max(0.0) + (8.0 - y).max(0.0) + (y - 120.0).max(0.0)
+    wall_penalty_margin(x, y, 8.0)
+}
+
+#[inline]
+fn wall_penalty_margin(x: f64, y: f64, margin: f64) -> f64 {
+    let hi = 128.0 - margin;
+    (margin - x).max(0.0) + (x - hi).max(0.0) + (margin - y).max(0.0) + (y - hi).max(0.0)
+}
+
+#[inline]
+fn eval_spawn_risk(
+    model: &PhysicsModel,
+    px: f64,
+    py: f64,
+    rect_count: usize,
+    difficulty: u8,
+    rect_count_key: Option<&str>,
+) -> f64 {
+    if let Some(spawn_net) = &model.spawn_net {
+        let input = [
+            (px - 64.0) / 64.0,
+            (py - 64.0) / 64.0,
+            (rect_count as f64 / 16.0).min(1.5),
+            f64::from(difficulty) / 3.0,
+        ];
+        mlp_forward_vec::<1>(spawn_net, &input)[0].clamp(0.0, 0.25)
+    } else if let Some(spawn) = &model.spawn {
+        let key = rect_count_key.unwrap_or("0");
+        let mut total = 0.0;
+        for point in &spawn.points {
+            if (px - point.x).hypot(py - point.y) < spawn.radius {
+                total += point.rate_default + point.rate_by_rects.get(key).copied().unwrap_or(0.0);
+            }
+        }
+        total
+    } else {
+        0.0
+    }
+}
+
+fn extract_deepsets_features_radius(
+    px: f64,
+    py: f64,
+    pvx: f64,
+    pvy: f64,
+    size: f64,
+    enemies: &[Body],
+    rects: &[RectBody],
+    min_gap: f64,
+    _rect_count: usize,
+    _difficulty: u8,
+    entity_radius: f64,
+) -> DeepSetsFeatures {
+    let wall_dist = px.min(py).min(128.0 - px).min(128.0 - py);
+    let min_gap_norm = if min_gap.is_finite() {
+        (min_gap / 32.0).clamp(0.0, 2.0)
+    } else {
+        2.0
+    };
+    let global = [
+        (px - 64.0) / 64.0,
+        (py - 64.0) / 64.0,
+        pvx / 3.0,
+        pvy / 3.0,
+        (wall_dist / 64.0).clamp(0.0, 1.0),
+        min_gap_norm,
+    ];
+    let use_radius = entity_radius > 0.0;
+    let enemy_feats = enemies
+        .iter()
+        .filter_map(|body| {
+            let gap = box_clearance(px, py, size, body.x, body.y, body.size);
+            if use_radius && gap > entity_radius {
+                return None;
+            }
+            let cx = body.x + body.size / 2.0;
+            let cy = body.y + body.size / 2.0;
+            let evx = body.vx * body.rate;
+            let evy = body.vy * body.rate;
+            let dx = cx - px;
+            let dy = cy - py;
+            let dist = dx.hypot(dy).max(1.0);
+            let closing_speed = -(dx * (evx - pvx) + dy * (evy - pvy)) / dist;
+            Some([
+                dx / 64.0,
+                dy / 64.0,
+                evx / 4.0,
+                evy / 4.0,
+                (gap / 32.0).clamp(-0.5, 2.0),
+                body.size / 30.0,
+                if body.kind == 1 { 1.0 } else { 0.0 },
+                if body.blast { 1.0 } else { 0.0 },
+                if body.dying { 1.0 } else { 0.0 },
+                closing_speed / 4.0,
+            ])
+        })
+        .collect();
+    let rect_feats = rects
+        .iter()
+        .filter_map(|rect| {
+            let rgap = rect_gap(px, py, size, rect);
+            if use_radius && rgap > entity_radius {
+                return None;
+            }
+            let rcx = rect.x + rect.w / 2.0;
+            let rcy = rect.y + rect.h / 2.0;
+            Some([
+                (rcx - px) / 64.0,
+                (rcy - py) / 64.0,
+                rect.w / 128.0,
+                rect.h / 128.0,
+                (rgap / 32.0).clamp(-0.5, 2.0),
+                rect.progress / 2.0,
+                if rect.lethal { 1.0 } else { 0.0 },
+                if rect.moving { 1.0 } else { 0.0 },
+                (rect.vx.hypot(rect.vy) / 4.0).min(1.5),
+            ])
+        })
+        .collect();
+    DeepSetsFeatures {
+        global,
+        enemies: enemy_feats,
+        rects: rect_feats,
+    }
+}
+
+fn eval_deepsets_value(vnet: &DeepSetsValueNet, feats: &DeepSetsFeatures) -> f64 {
+    let e_dim = vnet.enemy_enc.last().map_or(0, |l| l.bias.len()).min(24);
+    let r_dim = vnet.rect_enc.last().map_or(0, |l| l.bias.len()).min(16);
+    let mut e_max = [0.0_f64; 24];
+    let mut e_sum = [0.0_f64; 24];
+    for (idx, ef) in feats.enemies.iter().enumerate() {
+        let enc = mlp_forward_vec::<24>(&vnet.enemy_enc, ef);
+        if idx == 0 {
+            e_max[..e_dim].copy_from_slice(&enc[..e_dim]);
+        } else {
+            for i in 0..e_dim {
+                e_max[i] = e_max[i].max(enc[i]);
+            }
+        }
+        for i in 0..e_dim {
+            e_sum[i] += enc[i] / 8.0;
+        }
+    }
+    let mut r_max = [0.0_f64; 16];
+    let mut r_sum = [0.0_f64; 16];
+    for (idx, rf) in feats.rects.iter().enumerate() {
+        let enc = mlp_forward_vec::<16>(&vnet.rect_enc, rf);
+        if idx == 0 {
+            r_max[..r_dim].copy_from_slice(&enc[..r_dim]);
+        } else {
+            for i in 0..r_dim {
+                r_max[i] = r_max[i].max(enc[i]);
+            }
+        }
+        for i in 0..r_dim {
+            r_sum[i] += enc[i] / 8.0;
+        }
+    }
+    let mut concat = [0.0_f64; 86];
+    concat[..6].copy_from_slice(&feats.global);
+    let mut off = 6;
+    concat[off..off + e_dim].copy_from_slice(&e_max[..e_dim]);
+    off += e_dim;
+    concat[off..off + e_dim].copy_from_slice(&e_sum[..e_dim]);
+    off += e_dim;
+    concat[off..off + r_dim].copy_from_slice(&r_max[..r_dim]);
+    off += r_dim;
+    concat[off..off + r_dim].copy_from_slice(&r_sum[..r_dim]);
+    off += r_dim;
+    mlp_forward_vec::<1>(&vnet.head, &concat[..off])[0]
 }
 
 /// What one imagined rollout produced.
@@ -1699,6 +2091,61 @@ fn rollout_inner(
     snapshot_at: u32,
     pre_rects: Option<&[Vec<RectBody>]>,
 ) -> Rollout {
+    rollout_core(
+        model,
+        game,
+        bodies,
+        directions,
+        horizon,
+        snapshot_at,
+        pre_rects,
+        false,
+    )
+    .0
+}
+
+fn rollout_core(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    bodies: &[Body],
+    directions: &[(f64, f64)],
+    horizon: u32,
+    snapshot_at: u32,
+    pre_rects: Option<&[Vec<RectBody>]>,
+    capture_deepsets: bool,
+) -> (Rollout, Option<ActionRolloutFeatures>) {
+    let (ro, single, _) = rollout_core_ext(
+        model,
+        game,
+        bodies,
+        directions,
+        horizon,
+        snapshot_at,
+        pre_rects,
+        capture_deepsets,
+        None,
+        0.0,
+    );
+    (ro, single)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rollout_core_ext(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    bodies: &[Body],
+    directions: &[(f64, f64)],
+    horizon: u32,
+    snapshot_at: u32,
+    pre_rects: Option<&[Vec<RectBody>]>,
+    capture_deepsets: bool,
+    capture_taps: Option<&[u32]>,
+    tap_entity_radius: f64,
+) -> (
+    Rollout,
+    Option<ActionRolloutFeatures>,
+    Option<ActionMultiTapFeatures>,
+) {
     let player = game.player();
     let size = player.size.to_double();
     let (mut px, mut py) = (player.x.to_double(), player.y.to_double());
@@ -1718,7 +2165,7 @@ fn rollout_inner(
         let mut r = read_rects(game);
         if let Some(rect_net) = &model.rect_net {
             for rect in &mut r {
-                rect.lethal = eval_rect_net(rect_net, rect, 0.0)[5] > 0.0;
+                rect.lethal = eval_rect_net(rect_net, rect)[5] > 0.0;
             }
         }
         r
@@ -1737,13 +2184,32 @@ fn rollout_inner(
     let rect_count = pre_rects
         .and_then(|frames| frames.first())
         .map_or(rects.len(), Vec::len);
+    let value_net = model.value_net.as_ref();
+    let utility = if value_net.is_none() {
+        model.utility_cost.as_ref()
+    } else {
+        None
+    };
+    let rect_count_key = (model.spawn.is_some() && model.spawn_net.is_none())
+        .then(|| rect_count.to_string());
+    let (hit_base, hit_slope) = if let Some(v) = value_net {
+        (v.hit_base, v.hit_frame_slope)
+    } else if let Some(u) = utility {
+        (u.hit_base, u.hit_frame_slope)
+    } else {
+        (5_000.0, 50.0)
+    };
     let mut cost = 0.0;
     let mut clearance = f64::INFINITY;
+    let mut spawn_risk_sum = 0.0;
     let mut first_hit = None;
     let mut snapshot = Vec::new();
     let mut snapshot_ids = Vec::new();
     let mut snapshot_rects = Vec::new();
     let mut samples = Vec::new();
+    let mut tap_value_sum = 0.0;
+    let mut taps_evaluated = 0_usize;
+    let mut captured_taps = Vec::new();
 
     for frame in 1..=horizon {
         // The engine checks for a hit first, then moves the player, then moves the enemies.
@@ -1762,7 +2228,9 @@ fn rollout_inner(
             })
         };
         if rect_hit || enemies.iter().any(|body| hits(px, py, size, body)) {
-            cost += 5_000.0 - 50.0 * f64::from(frame);
+            if value_net.is_none() {
+                cost += hit_base - hit_slope * f64::from(frame);
+            }
             clearance = 0.0;
             first_hit = Some(frame);
             break;
@@ -1812,26 +2280,63 @@ fn rollout_inner(
             py = (py + pvy).clamp(2.0, 125.0);
         }
         // Expected cost of standing where a new enemy is likely to appear.
-        if let Some(spawn) = &model.spawn {
-            for point in &spawn.points {
-                if (px - point.x).hypot(py - point.y) < spawn.radius {
-                    let rate = point.rate_default
-                        + point
-                            .rate_by_rects
-                            .get(&rect_count.to_string())
-                            .copied()
-                            .unwrap_or(0.0);
-                    cost += rate * (5_000.0 - 50.0 * f64::from(frame));
-                }
+        let spawn_rate = eval_spawn_risk(
+            model,
+            px,
+            py,
+            rect_count,
+            difficulty,
+            rect_count_key.as_deref(),
+        );
+        if spawn_rate > 0.0 {
+            let weighted = spawn_rate * (hit_base - hit_slope * f64::from(frame));
+            if value_net.is_some() || capture_deepsets {
+                spawn_risk_sum += weighted;
+            }
+            if let Some(u) = utility {
+                cost += u.spawn_w * weighted;
+            } else if value_net.is_none() {
+                cost += weighted;
             }
         }
-        let mut gap = f64::INFINITY;
+        let mut enemy_gap = f64::INFINITY;
+        let mut blast_gap = f64::INFINITY;
+        let mut crowd_count = 0_u32;
         let (margin, radius) = kamikaze_margin();
         for body in &mut enemies {
             if margin > 0.0 && body.kind == 1 && body.moves {
                 let distance = (px - body.x - body.size / 2.0).hypot(py - body.y - body.size / 2.0);
                 if distance < radius {
                     cost += margin * (radius - distance) / radius;
+                }
+            }
+            if let Some(u) = utility {
+                if u.kami_w != 0.0 && body.kind == 1 && body.moves {
+                    let distance =
+                        (px - body.x - body.size / 2.0).hypot(py - body.y - body.size / 2.0);
+                    if distance < u.kami_radius {
+                        cost += u.kami_w * (u.kami_radius - distance) / u.kami_radius.max(1.0);
+                    }
+                }
+                if u.crowd_w != 0.0 {
+                    let distance =
+                        (px - body.x - body.size / 2.0).hypot(py - body.y - body.size / 2.0);
+                    if distance < u.crowd_radius {
+                        crowd_count += 1;
+                    }
+                }
+                if u.closing_w != 0.0 && body.moves {
+                    let dx = (body.x + body.size * 0.5) - px;
+                    let dy = (body.y + body.size * 0.5) - py;
+                    let dist = dx.hypot(dy);
+                    if dist < 36.0 {
+                        let closing = -(dx * (body.vx * body.rate - pvx)
+                            + dy * (body.vy * body.rate - pvy))
+                            / dist.max(1.0);
+                        if closing > 0.0 {
+                            cost += u.closing_w * closing * (36.0 - dist) / 36.0;
+                        }
+                    }
                 }
             }
             if body.moves {
@@ -1850,7 +2355,7 @@ fn rollout_inner(
                             1.0,
                         ];
                         let dr_rel = mlp_forward_vec::<1>(rate_net, &input)[0];
-                        body.rate = (body.rate + global * dr_rel).max(0.0);
+                        body.rate += global * dr_rel;
                     } else if let (Some(law), Some(global)) = (model.kamikaze_rate, global_rate) {
                         if (body.x - px).hypot(body.y - py) <= law.radius {
                             body.rate -= law.step * global;
@@ -1927,8 +2432,14 @@ fn rollout_inner(
                 body.x += body.rate * body.vx;
                 body.y += body.rate * body.vy;
             }
-            gap = gap.min(box_clearance(px, py, size, body.x, body.y, body.size));
+            let clr = box_clearance(px, py, size, body.x, body.y, body.size);
+            if body.blast {
+                blast_gap = blast_gap.min(clr);
+            } else {
+                enemy_gap = enemy_gap.min(clr);
+            }
         }
+        let mut rect_min_gap = f64::INFINITY;
         if model.lifecycle_net.is_none() && model.rect_net.is_none() {
             apply_events(model, &mut enemies);
             if let Some(law) = law {
@@ -2001,7 +2512,7 @@ fn rollout_inner(
                         rect.lethal_age = None;
                     }
                     if rect_lethal(rect, &law) {
-                        gap = gap.min(rect_gap(px, py, size, rect));
+                        rect_min_gap = rect_min_gap.min(rect_gap(px, py, size, rect));
                         // Measured from data: when a static rectangle turns lethal, 46 of 47
                         // enemies inside it were flagged dying on the next frame.
                         if !was_lethal && !rect.moving {
@@ -2032,7 +2543,7 @@ fn rollout_inner(
                         rect,
                         prev.lethal,
                         &enemies,
-                        &mut gap,
+                        &mut rect_min_gap,
                         &mut rect_lethal_ov,
                     );
                 }
@@ -2047,7 +2558,7 @@ fn rollout_inner(
                         rect,
                         was_lethal,
                         &enemies,
-                        &mut gap,
+                        &mut rect_min_gap,
                         &mut rect_lethal_ov,
                     );
                 }
@@ -2069,7 +2580,7 @@ fn rollout_inner(
                         (rect.progress + rect.trend * law.sh_step).clamp(0.0, law.lethal_at);
                     rect.lethal = rect_lethal(rect, &law);
                     if rect.lethal {
-                        gap = gap.min(rect_gap(px, py, size, rect));
+                        rect_min_gap = rect_min_gap.min(rect_gap(px, py, size, rect));
                         if !was_lethal && !rect.moving {
                             for (idx, body) in enemies.iter().enumerate() {
                                 if !body.blast
@@ -2126,24 +2637,231 @@ fn rollout_inner(
                     .collect(),
             );
         }
-        clearance = clearance.min(gap);
-        if gap.is_finite() {
-            cost += 12.0 / (gap + 1.0).powi(2);
+        if let Some(u) = utility {
+            if u.crowd_w != 0.0 && crowd_count > 1 {
+                cost += u.crowd_w * f64::from(crowd_count - 1);
+            }
+            let scaled_gap = (enemy_gap / u.enemy_gap_scale.max(1e-3))
+                .min(blast_gap / u.blast_gap_scale.max(1e-3))
+                .min(rect_min_gap / u.rect_gap_scale.max(1e-3));
+            clearance = clearance.min(scaled_gap);
+            if scaled_gap.is_finite() {
+                cost += u.gap_w / (scaled_gap + u.gap_eps).max(1e-4).powf(u.gap_power);
+            }
+            cost += u.wall_w * wall_penalty_margin(px, py, u.wall_margin);
+            if u.corner_w != 0.0 {
+                let cm = u.corner_margin.max(1.0);
+                let wx = px.min(128.0 - px);
+                let wy = py.min(128.0 - py);
+                let cx = (cm - wx).max(0.0);
+                let cy = (cm - wy).max(0.0);
+                cost += u.corner_w * (cx * cy) / (cm * cm);
+            }
+        } else {
+            let gap = enemy_gap.min(blast_gap).min(rect_min_gap);
+            clearance = clearance.min(gap);
+            if value_net.is_none() {
+                if gap.is_finite() {
+                    cost += 12.0 / (gap + 1.0).powi(2);
+                }
+                cost += 0.05 * wall_penalty(px, py);
+            }
         }
-        cost += 0.05 * wall_penalty(px, py);
+        let eval_tap_idx = value_net.and_then(|v| v.tap_frames.iter().position(|&tf| tf == frame));
+        let cap_tap = capture_taps.is_some_and(|tf| tf.contains(&frame));
+        if eval_tap_idx.is_some() || cap_tap {
+            let cur_step_rects = pre_rects.map_or(rects.as_slice(), |pre| {
+                pre.get(frame as usize).map_or(rects.as_slice(), Vec::as_slice)
+            });
+            let eval_feats = if let (Some(ti), Some(v)) = (eval_tap_idx, value_net) {
+                let f = extract_deepsets_features_radius(
+                    px,
+                    py,
+                    pvx,
+                    pvy,
+                    size,
+                    &enemies,
+                    cur_step_rects,
+                    clearance,
+                    rect_count,
+                    difficulty,
+                    v.entity_radius,
+                );
+                let w = v.tap_weights.get(ti).copied().unwrap_or(1.0);
+                tap_value_sum += w * eval_deepsets_value(v, &f);
+                taps_evaluated += 1;
+                Some((f, v.entity_radius))
+            } else {
+                None
+            };
+            if cap_tap {
+                let tap_feats = if let Some((f, er)) = eval_feats
+                    && (er - tap_entity_radius).abs() < 1e-12
+                {
+                    f
+                } else {
+                    extract_deepsets_features_radius(
+                        px,
+                        py,
+                        pvx,
+                        pvy,
+                        size,
+                        &enemies,
+                        cur_step_rects,
+                        clearance,
+                        rect_count,
+                        difficulty,
+                        tap_entity_radius,
+                    )
+                };
+                captured_taps.push(TapSample {
+                    frame,
+                    features: tap_feats,
+                });
+            }
+        }
     }
-    cost += GOAL_WEIGHT * (px - 64.0).hypot(py - 64.0);
-    if clearance.is_finite() {
-        cost += 8.0 * (-clearance / 3.0).exp();
+    let multi_tap_active = value_net.is_some_and(|v| !v.tap_frames.is_empty());
+    let need_terminal_eval = value_net.is_some_and(|v| v.tap_frames.is_empty() || taps_evaluated == 0);
+    let need_cap_fallback = capture_taps.is_some_and(|tf| !tf.is_empty() && captured_taps.is_empty());
+    let need_feats = need_terminal_eval || capture_deepsets || need_cap_fallback;
+    let feats = if need_feats {
+        let term_rects = pre_rects.map_or(rects.as_slice(), |pre| {
+            let idx = first_hit.map_or(horizon as usize, |h| (h - 1) as usize);
+            pre.get(idx).map_or(rects.as_slice(), Vec::as_slice)
+        });
+        let radius = if let Some(v) = value_net
+            && !v.tap_frames.is_empty()
+        {
+            v.entity_radius
+        } else if capture_taps.is_some() && !capture_deepsets {
+            tap_entity_radius
+        } else {
+            0.0
+        };
+        Some(extract_deepsets_features_radius(
+            px,
+            py,
+            pvx,
+            pvy,
+            size,
+            &enemies,
+            term_rects,
+            clearance,
+            rect_count,
+            difficulty,
+            radius,
+        ))
+    } else {
+        None
+    };
+    if let Some(v) = value_net {
+        let hit_term = first_hit.map_or(0.0, |h| v.hit_base - v.hit_frame_slope * f64::from(h));
+        let clear_term = if clearance.is_finite() {
+            v.min_clear_w * (-clearance / v.min_clear_scale.max(0.25)).exp()
+        } else {
+            0.0
+        };
+        let value_term = if multi_tap_active {
+            if taps_evaluated == 0
+                && let Some(f) = &feats
+            {
+                let w0 = v.tap_weights.first().copied().unwrap_or(1.0);
+                w0 * eval_deepsets_value(v, f)
+            } else {
+                tap_value_sum
+            }
+        } else if let Some(f) = &feats {
+            eval_deepsets_value(v, f)
+        } else {
+            0.0
+        };
+        cost = hit_term
+            + v.spawn_w * spawn_risk_sum
+            + clear_term
+            + v.value_w * value_term;
+    } else if let Some(u) = utility {
+        let dist = (px - 64.0).hypot(py - 64.0);
+        let goal_term = if (u.goal_power - 1.0).abs() < 1e-12 {
+            dist
+        } else {
+            dist.powf(u.goal_power)
+        };
+        cost += u.goal_w * goal_term;
+        if clearance.is_finite() {
+            cost += u.min_clear_w * (-clearance / u.min_clear_scale.max(0.25)).exp();
+        }
+        if u.centroid_w != 0.0 {
+            let mut density_sum = 0.0;
+            for body in enemies.iter().filter(|b| !b.dying) {
+                let dx = body.x + body.size * 0.5 - px;
+                let dy = body.y + body.size * 0.5 - py;
+                density_sum += (-dx.hypot(dy) / 28.0).exp();
+            }
+            cost += u.centroid_w * density_sum;
+        }
+    } else {
+        cost += GOAL_WEIGHT * (px - 64.0).hypot(py - 64.0);
+        if clearance.is_finite() {
+            cost += 8.0 * (-clearance / 3.0).exp();
+        }
     }
-    Rollout {
-        cost,
+    let min_gap = if clearance.is_finite() {
+        clearance
+    } else {
+        128.0
+    };
+    if need_cap_fallback {
+        let term_rects = pre_rects.map_or(rects.as_slice(), |pre| {
+            let idx = first_hit.map_or(horizon as usize, |h| (h - 1) as usize);
+            pre.get(idx).map_or(rects.as_slice(), Vec::as_slice)
+        });
+        let cap_f = extract_deepsets_features_radius(
+            px,
+            py,
+            pvx,
+            pvy,
+            size,
+            &enemies,
+            term_rects,
+            clearance,
+            rect_count,
+            difficulty,
+            tap_entity_radius,
+        );
+        captured_taps.push(TapSample {
+            frame: first_hit.unwrap_or(horizon),
+            features: cap_f,
+        });
+    }
+    let multi_feats = capture_taps.map(|_| ActionMultiTapFeatures {
         first_hit,
-        snapshot,
-        snapshot_ids,
-        snapshot_rects,
-        samples,
-    }
+        min_gap,
+        spawn_risk_sum,
+        taps: captured_taps,
+    });
+    let action_feats = if capture_deepsets {
+        feats.map(|features| ActionRolloutFeatures {
+            first_hit,
+            min_gap,
+            spawn_risk_sum,
+            features,
+        })
+    } else {
+        None
+    };
+    (
+        Rollout {
+            cost,
+            first_hit,
+            snapshot,
+            snapshot_ids,
+            snapshot_rects,
+            samples,
+        },
+        action_feats,
+        multi_feats,
+    )
 }
 
 /// One imagined rollout for action number `index` (`Action::ALL` order). For diagnostics.
@@ -2241,15 +2959,90 @@ pub fn arrival_field(
 
 /// The action with the lowest rollout cost, and all nine costs.
 pub fn choose(model: &PhysicsModel, game: &NativeGame, horizon: u32) -> (Action, [f64; 9]) {
-    let bodies = read_bodies(model, game);
-    LAST_BODIES.with(|last| *last.borrow_mut() = bodies.clone());
-    choose_from_bodies(model, game, &bodies, horizon)
+    choose_with_prev(model, game, horizon, None)
 }
 
-/// Faster `choose` for headless evaluation that skips cloning `LAST_BODIES`.
-pub(crate) fn choose_fast(model: &PhysicsModel, game: &NativeGame, horizon: u32) -> (Action, [f64; 9]) {
+/// The action with the lowest rollout cost (with optional previous-action hysteresis), and all nine costs.
+pub fn choose_with_prev(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    horizon: u32,
+    previous: Option<Action>,
+) -> (Action, [f64; 9]) {
     let bodies = read_bodies(model, game);
-    choose_from_bodies(model, game, &bodies, horizon)
+    LAST_BODIES.with(|last| *last.borrow_mut() = bodies.clone());
+    choose_from_bodies(model, game, &bodies, horizon, previous)
+}
+
+/// Faster `choose_with_prev` for headless evaluation that skips cloning `LAST_BODIES`.
+pub fn choose_fast_with_prev(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    horizon: u32,
+    previous: Option<Action>,
+) -> (Action, [f64; 9]) {
+    let bodies = read_bodies(model, game);
+    choose_from_bodies(model, game, &bodies, horizon, previous)
+}
+
+/// Capture terminal imagined rollout states and risk terms for all 9 candidate actions.
+pub fn imagine_deepsets_actions(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    horizon: u32,
+) -> [ActionRolloutFeatures; 9] {
+    let bodies = read_bodies(model, game);
+    let pre_rects = model
+        .rect_net
+        .as_deref()
+        .map(|rect_net| preroll_rect_net(rect_net, read_rects(game), horizon));
+    std::array::from_fn(|index| {
+        let direction = DIRECTIONS.get(index).copied().unwrap_or((0.0, 0.0));
+        rollout_core(
+            model,
+            game,
+            &bodies,
+            &[direction],
+            horizon,
+            0,
+            pre_rects.as_deref(),
+            true,
+        )
+        .1
+        .unwrap_or_default()
+    })
+}
+
+/// Capture multi-tap imagined rollout states and risk terms for all 9 candidate actions.
+pub fn imagine_deepsets_taps(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    horizon: u32,
+    tap_frames: &[u32],
+    entity_radius: f64,
+) -> [ActionMultiTapFeatures; 9] {
+    let bodies = read_bodies(model, game);
+    let pre_rects = model
+        .rect_net
+        .as_deref()
+        .map(|rect_net| preroll_rect_net(rect_net, read_rects(game), horizon));
+    std::array::from_fn(|index| {
+        let direction = DIRECTIONS.get(index).copied().unwrap_or((0.0, 0.0));
+        rollout_core_ext(
+            model,
+            game,
+            &bodies,
+            &[direction],
+            horizon,
+            0,
+            pre_rects.as_deref(),
+            false,
+            Some(tap_frames),
+            entity_radius,
+        )
+        .2
+        .unwrap_or_default()
+    })
 }
 
 fn choose_from_bodies(
@@ -2257,11 +3050,19 @@ fn choose_from_bodies(
     game: &NativeGame,
     bodies: &[Body],
     horizon: u32,
+    previous: Option<Action>,
 ) -> (Action, [f64; 9]) {
     let pre_rects = model
         .rect_net
         .as_deref()
         .map(|rect_net| preroll_rect_net(rect_net, read_rects(game), horizon));
+    let (neutral_bias, switch_penalty) = if let Some(v) = &model.value_net {
+        (v.neutral_bias, v.switch_penalty)
+    } else if let Some(u) = &model.utility_cost {
+        (u.neutral_bias, u.switch_penalty)
+    } else {
+        (0.25, 0.0)
+    };
     let mut costs = [0.0; 9];
     let mut best = 0;
     for (index, direction) in DIRECTIONS.iter().enumerate() {
@@ -2276,7 +3077,13 @@ fn choose_from_bodies(
         )
         .cost;
         if index == 0 {
-            costs[index] += 0.25;
+            costs[index] += neutral_bias;
+        }
+        if let Some(prev) = previous {
+            let action = Action::ALL.get(index).copied().unwrap_or(Action::Neutral);
+            if action != prev {
+                costs[index] += switch_penalty;
+            }
         }
         if costs[index] < costs[best] {
             best = index;
@@ -2335,6 +3142,113 @@ pub fn installed() -> Option<&'static PhysicsModel> {
     MODEL.get()
 }
 
+#[inline]
+fn round_dp(x: f64, scale: f64) -> f64 {
+    let v = (x * scale).round() / scale;
+    if v == 0.0 { 0.0 } else { v }
+}
+
+/// Export the exact Tier 3 engine state that the specialist planner reads at the current frame.
+///
+/// Format (compact JSON for both offline dataset export and live bridge evaluation):
+/// - `d`: difficulty (1..=3)
+/// - `spd`: global effective rate (`speed * freeze_rate`)
+/// - `p`: `[px, py, pvx, pvy, psize]` (player center, velocity, half-size)
+/// - `e`: list of `[cx, cy, vx_eff, vy_eff, size, kind, rate]` for threat bodies (`personality < 2`),
+///   with `kind` in `0` (normal), `1` (kamikaze), `-1` (blast)
+/// - `r`: list of `[cx, cy, w, h, vx, vy, prog, moving, lethal]` for active pattern rectangles,
+///   with 1-frame center velocity `(vx, vy)` derived from `prev_rects`
+pub fn tier3_state_json(
+    game: &NativeGame,
+    prev_rects: &RectSnapshot,
+    difficulty: u8,
+) -> serde_json::Value {
+    let view = game.privileged_view();
+    let step = view.speed.to_double() * view.freeze_rate.to_double();
+    let player = game.player();
+    let p_arr = [
+        round_dp(player.x.to_double(), 1000.0),
+        round_dp(player.y.to_double(), 1000.0),
+        round_dp(player.vx.to_double(), 1000.0),
+        round_dp(player.vy.to_double(), 1000.0),
+        round_dp(player.size.to_double(), 1000.0),
+    ];
+
+    let enemies: Vec<serde_json::Value> = game
+        .enemies()
+        .iter()
+        .filter(|enemy| enemy.personality < 2)
+        .map(|enemy| {
+            let moves = enemy.personality >= 0;
+            let size = if moves {
+                enemy.size.to_double().max(ADULT_SIZE)
+            } else {
+                enemy.size.to_double()
+            };
+            let cx = enemy.x.to_double() + 0.5 * size;
+            let cy = enemy.y.to_double() + 0.5 * size;
+            let rate = step * enemy.speed.to_double();
+            let vx_eff = enemy.vx.to_double() * rate;
+            let vy_eff = enemy.vy.to_double() * rate;
+            let kind: i32 = if enemy.personality == -1 {
+                -1
+            } else if enemy.personality == 1 {
+                1
+            } else {
+                0
+            };
+            serde_json::json!([
+                round_dp(cx, 1000.0),
+                round_dp(cy, 1000.0),
+                round_dp(vx_eff, 1000.0),
+                round_dp(vy_eff, 1000.0),
+                round_dp(size, 1000.0),
+                kind,
+                round_dp(rate, 1000.0),
+            ])
+        })
+        .collect();
+
+    let current = rect_snapshot(game);
+    let known = prev_rects.len() == current.len();
+    let rects: Vec<serde_json::Value> = current
+        .iter()
+        .enumerate()
+        .map(|(index, now)| {
+            let before = if known {
+                prev_rects.get(index).copied().unwrap_or(*now)
+            } else {
+                *now
+            };
+            let cx = now[0] + 0.5 * now[2];
+            let cy = now[1] + 0.5 * now[3];
+            let prev_cx = before[0] + 0.5 * before[2];
+            let prev_cy = before[1] + 0.5 * before[3];
+            let moving = i32::from(now[5] > 0.5);
+            let lethal = i32::from(now[5] > 0.5 || now[4] >= 2.0 - 1e-6);
+            serde_json::json!([
+                round_dp(cx, 1000.0),
+                round_dp(cy, 1000.0),
+                round_dp(now[2], 1000.0),
+                round_dp(now[3], 1000.0),
+                round_dp(cx - prev_cx, 1000.0),
+                round_dp(cy - prev_cy, 1000.0),
+                round_dp(now[4], 1000.0),
+                moving,
+                lethal,
+            ])
+        })
+        .collect();
+
+    serde_json::json!({
+        "d": difficulty,
+        "spd": round_dp(step, 10000.0),
+        "p": p_arr,
+        "e": enemies,
+        "r": rects,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2372,10 +3286,13 @@ mod tests {
             rebound_net: None,
             lifecycle_net: None,
             rect_net: None,
+            spawn_net: None,
+            utility_cost: None,
+            value_net: None,
             table: None,
             lifecycle_idle_cache: None,
         };
-        model.table = Some(model.build_table());
+        model.table = Some(Arc::new(model.build_table()));
         model
     }
 
@@ -2569,5 +3486,702 @@ mod tests {
         assert_eq!(r_live.first_hit, r_pre.first_hit);
         assert_eq!(r_live.snapshot, r_pre.snapshot);
         assert_eq!(r_live.snapshot_rects, r_pre.snapshot_rects);
+    }
+
+    #[test]
+    fn tier1_lifecycle_ignores_non_blast_growing_flag() {
+        // Output 2 (next_alive) drops strongly when input[1] (growing) is 1.0.
+        let mut weights = vec![vec![0.0; 8]; 6];
+        weights[2][1] = -20.0;
+        let layers = vec![Layer {
+            weights,
+            bias: vec![0.0, 0.0, 5.0, -5.0, -5.0, -5.0],
+            activation: Activation::Tanh,
+            flat_weights: Vec::new(),
+            in_dim: 0,
+        }];
+        let mut payload = serde_json::json!({
+            "layers": [{"weights": [vec![0.0; 7]], "bias": [0.0]}],
+            "gamma": 0.01,
+            "lifecycle_net": layers.iter().map(|l| serde_json::json!({
+                "weights": l.weights,
+                "bias": l.bias,
+            })).collect::<Vec<_>>(),
+        });
+        let parsed = PhysicsModel::from_json(&payload.to_string()).expect("parsed");
+        let make_body = |blast: bool, growing: bool, size: f64| Body {
+            x: 64.0,
+            y: 64.0,
+            vx: 0.0,
+            vy: 0.0,
+            size,
+            uncertainty: 0.0,
+            kind: 0,
+            rate: 1.0,
+            moves: !blast,
+            blast,
+            growing,
+            dying: false,
+            collision_delay: false,
+            diagnostic_id: None,
+            inside: true,
+        };
+        // Non-blast bodies (both cached size=4 and uncached size=7) must stay alive even when growing=true.
+        let mut non_blasts = vec![make_body(false, true, 4.0), make_body(false, true, 7.0)];
+        apply_lifecycle_net(
+            parsed.lifecycle_net.as_ref().unwrap(),
+            parsed.lifecycle_idle_cache.as_ref(),
+            &mut non_blasts,
+            &[false, false],
+            &[false, false],
+        );
+        assert_eq!(non_blasts.len(), 2);
+
+        // Blast body with growing=true uses input[1]=1.0, so next_alive becomes false and it is removed.
+        let mut blast = vec![make_body(true, true, 4.0)];
+        apply_lifecycle_net(
+            parsed.lifecycle_net.as_ref().unwrap(),
+            parsed.lifecycle_idle_cache.as_ref(),
+            &mut blast,
+            &[false],
+            &[false],
+        );
+        assert_eq!(blast.len(), 0);
+        let _ = &mut payload;
+    }
+
+    #[test]
+    fn tier1_kamikaze_rate_allows_negative_reversal() {
+        let payload = serde_json::json!({
+            "layers": [{"weights": [vec![0.0; 7]], "bias": [0.0]}],
+            "gamma": 0.0,
+            "kamikaze_rate_net": [{
+                "weights": [[0.0, 0.0, 0.0, 0.0, 0.0]],
+                "bias": [-0.5]
+            }],
+        });
+        let parsed = PhysicsModel::from_json(&payload.to_string()).expect("parsed");
+        let mut game = dodge_core::NativeGame::new(dodge_core::NativeConfig {
+            seed: 9,
+            patterns_enabled: false,
+            ..dodge_core::NativeConfig::new(9)
+        });
+        crate::start_game(&mut game).expect("start");
+        let bodies = vec![Body {
+            x: 10.0,
+            y: 10.0,
+            vx: 2.0,
+            vy: 0.0,
+            size: 3.0,
+            uncertainty: 0.0,
+            kind: 1,
+            rate: 0.002,
+            moves: true,
+            blast: false,
+            growing: false,
+            dying: false,
+            collision_delay: false,
+            diagnostic_id: Some(0),
+            inside: true,
+        }];
+        // Without .max(0.0), rate becomes 0.002 - 0.5*global (< 0), moving x backward below 10.0.
+        let r = rollout_inner(&parsed, &game, &bodies, &[(0.0, 0.0)], 2, 1, None);
+        assert_eq!(r.snapshot.len(), 1);
+        assert!(
+            r.snapshot[0][0] < 9.5,
+            "expected kamikaze x to reverse below 9.5 via negative rate, got {}",
+            r.snapshot[0][0]
+        );
+    }
+
+    #[test]
+    fn tier1_14_input_rect_net_tracks_lethal_age_and_matches_preroll() {
+        // 14-input linear layer using lethal_age/512.0 normalization: once lethal_age grows, plateau turns off.
+        let mut weights = vec![vec![0.0; 14]; 6];
+        weights[4][11] = -25.0;
+        weights[5][8] = 1.0;
+        weights[5][11] = -15.0;
+        let payload = serde_json::json!({
+            "layers": [{"weights": [vec![0.0; 7]], "bias": [0.0]}],
+            "gamma": 0.01,
+            "rect_net": [{
+                "weights": weights,
+                "bias": [0.0, 0.0, 0.0, 0.0, 0.1, -0.98]
+            }],
+        });
+        let parsed = PhysicsModel::from_json(&payload.to_string()).expect("parsed");
+        let rect_net = parsed.rect_net.as_ref().unwrap();
+        let initial = vec![RectBody {
+            x: 16.0,
+            y: 16.0,
+            w: 16.0,
+            h: 16.0,
+            vx: 0.0,
+            vy: 0.0,
+            vw: 0.0,
+            vh: 0.0,
+            oscillating: [false, false],
+            progress: 1.9,
+            lethal_age: None,
+            trend: 1.0,
+            moving: false,
+            lethal: false,
+        }];
+        let pre = preroll_rect_net(rect_net, initial.clone(), 20);
+        // Becomes lethal after progress reaches 2.0, then turns non-lethal once lethal_age grows.
+        assert!(!pre[0][0].lethal);
+        assert!(pre[2][0].lethal);
+        assert_eq!(pre[2][0].lethal_age, Some(1));
+        assert!(pre.iter().skip(3).any(|frame| !frame[0].lethal));
+
+        // Compare live stepping vs prerolled stepping in rollout_inner.
+        let mut game = dodge_core::NativeGame::new(dodge_core::NativeConfig {
+            seed: 42,
+            patterns_enabled: true,
+            ..dodge_core::NativeConfig::new(42)
+        });
+        crate::start_game(&mut game).expect("start");
+        let mut prev = Vec::new();
+        for _ in 0..400 {
+            set_history(prev);
+            prev = rect_snapshot(&game);
+            if !prev.is_empty() {
+                break;
+            }
+            if game.advance_frame_headless(0).expect("step").dead {
+                break;
+            }
+        }
+        let bodies = read_bodies(&parsed, &game);
+        let live_pre = preroll_rect_net(rect_net, read_rects(&game), 18);
+        let r_live = rollout_inner(&parsed, &game, &bodies, &[(0.0, 0.0)], 18, 9, None);
+        let r_pre = rollout_inner(&parsed, &game, &bodies, &[(0.0, 0.0)], 18, 9, Some(&live_pre));
+        assert_eq!(r_live.cost.to_bits(), r_pre.cost.to_bits());
+        assert_eq!(r_live.snapshot_rects, r_pre.snapshot_rects);
+    }
+
+    #[test]
+    fn tier1_rebound_gate_blocks_velocity_change_when_logit_negative() {
+        // 3-output rebound_net: output[2] logit = -10.0 + 20.0 * I(inside)
+        let mut weights = vec![vec![0.0; 18]; 3];
+        weights[0][0] = -2.0; // dvx = -2*vx when gate opens
+        weights[2][3] = -100.0; // high positive when x < 0 (f3 < 0)
+        let layers = vec![Layer {
+            weights,
+            bias: vec![0.0, 0.0, -5.0],
+            activation: Activation::Tanh,
+            flat_weights: Vec::new(),
+            in_dim: 0,
+        }];
+        let mut body = Body {
+            x: 2.0,
+            y: 64.0,
+            vx: -0.8,
+            vy: 0.2,
+            size: 4.0,
+            uncertainty: 0.0,
+            kind: 0,
+            rate: 1.0,
+            moves: true,
+            blast: false,
+            growing: false,
+            dying: false,
+            collision_delay: false,
+            diagnostic_id: None,
+            inside: true,
+        };
+        apply_rebound_net(&layers, &mut body, None, 1.5, 2);
+        assert!((body.vx - (-0.8)).abs() < 1e-12, "gate should block pre-wall change");
+
+        body.x = -2.5; // f3 = -2.5/8 = -0.3125 -> logit = +26.25 > 0
+        apply_rebound_net(&layers, &mut body, None, 1.5, 2);
+        assert!((body.vx - 0.8).abs() < 1e-12, "gate should apply bounce at wall");
+    }
+
+    #[test]
+    fn tier1_rect_accel_gate_blocks_drift_when_logit_negative() {
+        // 7-output rect_net with non-zero dvx/dvy weights but negative has_accel logit (-5.0).
+        let layers = vec![Layer {
+            weights: vec![vec![0.0; 14]; 7],
+            bias: vec![0.05, -0.04, 0.02, -0.02, 0.0, 2.0, -5.0],
+            activation: Activation::Relu,
+            flat_weights: Vec::new(),
+            in_dim: 0,
+        }];
+        let mut rect = RectBody {
+            x: 50.0,
+            y: -9.0,
+            w: 2.0,
+            h: 7.0,
+            vx: 0.0,
+            vy: 0.0,
+            vw: 0.0,
+            vh: 0.0,
+            oscillating: [false, false],
+            progress: 2.0,
+            lethal_age: Some(1),
+            trend: 0.0,
+            moving: false,
+            lethal: true,
+        };
+        for _ in 0..36 {
+            step_rect_net(&layers, &mut rect);
+        }
+        assert!((rect.x - 50.0).abs() < 1e-12);
+        assert!((rect.y - (-9.0)).abs() < 1e-12);
+        assert!((rect.vx).abs() < 1e-12);
+    }
+
+    fn seeded_relu_mlp(widths: &[usize], seed: f64) -> Vec<Layer> {
+        let mut layers: Vec<Layer> = widths
+            .windows(2)
+            .enumerate()
+            .map(|(li, pair)| Layer {
+                weights: (0..pair[1])
+                    .map(|row| {
+                        (0..pair[0])
+                            .map(|col| ((row * 13 + col * 5 + li * 7) as f64 * 0.29 + seed).sin() * 0.2)
+                            .collect()
+                    })
+                    .collect(),
+                bias: (0..pair[1])
+                    .map(|row| ((row + li * 3) as f64 * 0.17 + seed).cos() * 0.05)
+                    .collect(),
+                activation: Activation::Relu,
+                flat_weights: Vec::new(),
+                in_dim: 0,
+            })
+            .collect();
+        flatten_layers(&mut layers);
+        layers
+    }
+
+    #[test]
+    fn tier2_utility_default_matches_legacy_tier1_costs() {
+        let mut game = NativeGame::new(dodge_core::NativeConfig {
+            seed: 31001,
+            difficulty: 2,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..dodge_core::NativeConfig::new(31001)
+        });
+        crate::start_game(&mut game).expect("start game");
+        for _ in 0..120 {
+            if game
+                .advance_frame_headless(Action::Neutral.mask())
+                .expect("step")
+                .dead
+            {
+                break;
+            }
+        }
+        let mut legacy = model();
+        legacy.spawn = Some(Spawn {
+            radius: 15.0,
+            points: vec![SpawnPoint {
+                x: 64.0,
+                y: 64.0,
+                rate_default: 0.015,
+                rate_by_rects: std::collections::HashMap::new(),
+            }],
+        });
+        legacy.rect = Some(RectLaw {
+            sh_step: 0.03,
+            lethal_at: 2.0,
+            lethal_frames: 0,
+            size_oscillation: false,
+            narrow_target: None,
+            bounce_static: 1.5,
+            bounce_moving: 2.5,
+        });
+        let mut util_model = legacy.clone();
+        util_model.utility_cost = Some(UtilityCost::default());
+
+        let (act_leg, costs_leg) = choose_with_prev(&legacy, &game, 36, Some(Action::Left));
+        let (act_util, costs_util) = choose_with_prev(&util_model, &game, 36, Some(Action::Left));
+        assert_eq!(act_leg, act_util);
+        for (a, b) in costs_leg.iter().zip(&costs_util) {
+            assert!((a - b).abs() < 1e-9, "legacy={a} vs util={b}");
+        }
+    }
+
+    #[test]
+    fn tier2_deepsets_is_permutation_invariant() {
+        let vnet = DeepSetsValueNet {
+            enemy_enc: seeded_relu_mlp(&[10, 32, 24], 0.3),
+            rect_enc: seeded_relu_mlp(&[9, 24, 16], 0.9),
+            head: seeded_relu_mlp(&[86, 32, 1], 1.7),
+            ..DeepSetsValueNet::default()
+        };
+        let enemies = vec![
+            [-0.4, 0.2, 0.1, -0.2, 0.5, 0.15, 0.0, 0.0, 0.0, 0.2],
+            [0.3, -0.5, -0.3, 0.1, 0.8, 0.20, 1.0, 0.0, 0.0, -0.1],
+            [0.1, 0.6, 0.05, 0.05, 1.2, 0.45, 0.0, 1.0, 0.0, 0.05],
+            [-0.2, -0.1, 0.2, 0.3, 0.3, 0.13, 0.0, 0.0, 1.0, 0.4],
+        ];
+        let rects = vec![
+            [0.2, 0.1, 0.5, 0.125, 0.6, 1.0, 1.0, 0.0, 0.0],
+            [-0.5, 0.3, 0.1875, 0.5, 1.1, 0.4, 0.0, 1.0, 0.2],
+            [0.0, -0.6, 0.4, 0.125, 0.2, 0.95, 0.0, 0.0, 0.0],
+        ];
+        let feats_a = DeepSetsFeatures {
+            global: [0.05, -0.1, 0.2, -0.15, 0.8, 0.3],
+            enemies: enemies.clone(),
+            rects: rects.clone(),
+        };
+        let feats_b = DeepSetsFeatures {
+            global: feats_a.global,
+            enemies: vec![enemies[3], enemies[0], enemies[2], enemies[1]],
+            rects: vec![rects[2], rects[0], rects[1]],
+        };
+        let va = eval_deepsets_value(&vnet, &feats_a);
+        let vb = eval_deepsets_value(&vnet, &feats_b);
+        assert!((va - vb).abs() < 1e-12, "va={va} vb={vb}");
+
+        let empty = DeepSetsFeatures {
+            global: feats_a.global,
+            enemies: Vec::new(),
+            rects: Vec::new(),
+        };
+        assert!(eval_deepsets_value(&vnet, &empty).is_finite());
+        let direct = mlp_forward_vec::<1>(&vnet.head, &[0.25; 86])[0];
+        assert!(direct.is_finite());
+    }
+
+    #[test]
+    fn tier2_spawn_net_overrides_legacy_spawn_table() {
+        let mut game = NativeGame::new(dodge_core::NativeConfig::new(42));
+        crate::start_game(&mut game).expect("start game");
+        let base = model();
+        let mut with_net = base.clone();
+        with_net.spawn = None;
+        let mut spawn_net = seeded_relu_mlp(&[4, 16, 1], 0.5);
+        if let Some(last) = spawn_net.last_mut() {
+            last.weights[0].fill(0.0);
+            last.bias[0] = 0.12;
+        }
+        flatten_layers(&mut spawn_net);
+        with_net.spawn_net = Some(spawn_net);
+
+        let risk = eval_spawn_risk(&with_net, 64.0, 64.0, 4, 2, None);
+        assert!((risk - 0.12).abs() < 1e-12, "unexpected risk={risk}");
+        let cost_base = rollout(&base, &game, &[], &[(0.0, 0.0)], 12, 0).cost;
+        let cost_net = rollout(&with_net, &game, &[], &[(0.0, 0.0)], 12, 0).cost;
+        assert!(cost_net - cost_base > 100.0, "net={cost_net} base={cost_base}");
+    }
+
+    #[test]
+    fn tier2_switch_penalty_prefers_previous_action_on_tie() {
+        let mut game = NativeGame::new(dodge_core::NativeConfig::new(42));
+        crate::start_game(&mut game).expect("start game");
+        let mut m = model();
+        m.utility_cost = Some(UtilityCost {
+            gap_w: 0.0,
+            wall_w: 0.0,
+            goal_w: 0.0,
+            min_clear_w: 0.0,
+            spawn_w: 0.0,
+            neutral_bias: 10.0,
+            switch_penalty: 5.0,
+            ..UtilityCost::default()
+        });
+        assert_eq!(
+            choose_with_prev(&m, &game, 12, Some(Action::Left)).0,
+            Action::Left
+        );
+        assert_eq!(
+            choose_with_prev(&m, &game, 12, Some(Action::Right)).0,
+            Action::Right
+        );
+    }
+
+    #[test]
+    fn tier2_v2_utility_new_genes_zero_matches_default() {
+        let mut game = NativeGame::new(dodge_core::NativeConfig {
+            seed: 31002,
+            difficulty: 2,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..dodge_core::NativeConfig::new(31002)
+        });
+        crate::start_game(&mut game).expect("start game");
+        for _ in 0..160 {
+            if game
+                .advance_frame_headless(Action::Neutral.mask())
+                .expect("step")
+                .dead
+            {
+                break;
+            }
+        }
+        let mut m_def = model();
+        m_def.utility_cost = Some(UtilityCost::default());
+        let mut m_explicit_zero = model();
+        m_explicit_zero.utility_cost = Some(UtilityCost {
+            closing_w: 0.0,
+            corner_w: 0.0,
+            corner_margin: 20.0,
+            centroid_w: 0.0,
+            ..UtilityCost::default()
+        });
+        let (a1, c1) = choose_with_prev(&m_def, &game, 36, Some(Action::Neutral));
+        let (a2, c2) = choose_with_prev(&m_explicit_zero, &game, 36, Some(Action::Neutral));
+        assert_eq!(a1, a2);
+        for (x, y) in c1.iter().zip(&c2) {
+            assert!((x - y).abs() < 1e-12, "x={x} y={y}");
+        }
+
+        let mut m_active = model();
+        m_active.utility_cost = Some(UtilityCost {
+            closing_w: 2.5,
+            corner_w: 4.0,
+            corner_margin: 24.0,
+            centroid_w: 3.0,
+            ..UtilityCost::default()
+        });
+        let (_a3, c3) = choose_with_prev(&m_active, &game, 36, Some(Action::Neutral));
+        assert!(c3.iter().all(|v| v.is_finite()));
+        assert!(c3.iter().zip(&c1).any(|(x, y)| (x - y).abs() > 1e-6));
+    }
+
+    #[test]
+    fn tier2_v2_deepsets_lean_multitap_and_radius_permutation_invariant() {
+        let vnet = DeepSetsValueNet {
+            enemy_enc: seeded_relu_mlp(&[10, 16, 12], 0.4),
+            rect_enc: seeded_relu_mlp(&[9, 12, 8], 1.1),
+            head: seeded_relu_mlp(&[46, 24, 1], 1.9),
+            tap_frames: vec![12, 24, 36],
+            tap_weights: vec![0.35, 0.35, 1.0],
+            entity_radius: 64.0,
+            ..DeepSetsValueNet::default()
+        };
+        let bodies = vec![
+            Body {
+                x: 50.0,
+                y: 50.0,
+                vx: 0.4,
+                vy: -0.2,
+                size: 5.0,
+                uncertainty: 0.0,
+                kind: 0,
+                rate: 1.0,
+                moves: true,
+                blast: false,
+                growing: false,
+                dying: false,
+                collision_delay: false,
+                diagnostic_id: None,
+                inside: true,
+            },
+            Body {
+                x: 127.0,
+                y: 127.0,
+                vx: 0.0,
+                vy: 0.0,
+                size: 4.0,
+                uncertainty: 0.0,
+                kind: 1,
+                rate: 1.0,
+                moves: true,
+                blast: false,
+                growing: false,
+                dying: false,
+                collision_delay: false,
+                diagnostic_id: None,
+                inside: true,
+            },
+        ];
+        let rects = vec![
+            RectBody {
+                x: 40.0,
+                y: 30.0,
+                w: 20.0,
+                h: 12.0,
+                vx: 0.0,
+                vy: 0.0,
+                vw: 0.0,
+                vh: 0.0,
+                oscillating: [false, false],
+                progress: 1.5,
+                lethal_age: None,
+                trend: 1.0,
+                moving: false,
+                lethal: false,
+            },
+            RectBody {
+                x: 120.0,
+                y: 120.0,
+                w: 8.0,
+                h: 8.0,
+                vx: 0.0,
+                vy: 0.0,
+                vw: 0.0,
+                vh: 0.0,
+                oscillating: [false, false],
+                progress: 2.0,
+                lethal_age: Some(1),
+                trend: 0.0,
+                moving: false,
+                lethal: true,
+            },
+        ];
+        let fa = extract_deepsets_features_radius(
+            20.0, 20.0, 0.2, -0.1, 2.0, &bodies, &rects, 12.0, 2, 2, 64.0,
+        );
+        // Far entities (127, 127) and rect (120, 120) are > 64 px away from (20, 20) and filtered out.
+        assert_eq!(fa.enemies.len(), 1);
+        assert_eq!(fa.rects.len(), 1);
+
+        let bodies_rev = vec![bodies[1], bodies[0]];
+        let rects_rev = vec![rects[1], rects[0]];
+        let fb = extract_deepsets_features_radius(
+            20.0,
+            20.0,
+            0.2,
+            -0.1,
+            2.0,
+            &bodies_rev,
+            &rects_rev,
+            12.0,
+            2,
+            2,
+            64.0,
+        );
+        let va = eval_deepsets_value(&vnet, &fa);
+        let vb = eval_deepsets_value(&vnet, &fb);
+        assert!(va.is_finite());
+        assert!((va - vb).abs() < 1e-12, "va={va} vb={vb}");
+    }
+
+    #[test]
+    fn tier2_v2_imagine_taps_matches_rollout_eval() {
+        let mut game = NativeGame::new(dodge_core::NativeConfig {
+            seed: 31003,
+            difficulty: 1,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..dodge_core::NativeConfig::new(31003)
+        });
+        crate::start_game(&mut game).expect("start game");
+        for _ in 0..80 {
+            if game
+                .advance_frame_headless(Action::Neutral.mask())
+                .expect("step")
+                .dead
+            {
+                break;
+            }
+        }
+        let vnet = DeepSetsValueNet {
+            enemy_enc: seeded_relu_mlp(&[10, 16, 12], 0.4),
+            rect_enc: seeded_relu_mlp(&[9, 12, 8], 1.1),
+            head: seeded_relu_mlp(&[46, 24, 1], 1.9),
+            hit_base: 5000.0,
+            hit_frame_slope: 50.0,
+            value_w: 1.25,
+            min_clear_w: 12.0,
+            min_clear_scale: 3.5,
+            spawn_w: 1.0,
+            neutral_bias: 0.25,
+            switch_penalty: 0.1,
+            tap_frames: vec![12, 24, 36],
+            tap_weights: vec![0.35, 0.35, 1.0],
+            entity_radius: 64.0,
+        };
+        let mut m = model();
+        m.value_net = Some(vnet.clone());
+
+        let prev = Action::Up;
+        let (_act, costs) = choose_fast_with_prev(&m, &game, 36, Some(prev));
+        let imagined = imagine_deepsets_taps(&m, &game, 36, &[12, 24, 36], 64.0);
+        for (idx, item) in imagined.iter().enumerate() {
+            if item.first_hit.is_none() {
+                let frames: Vec<u32> = item.taps.iter().map(|t| t.frame).collect();
+                assert_eq!(frames, vec![12, 24, 36]);
+            }
+            let hit_term = item
+                .first_hit
+                .map_or(0.0, |h| vnet.hit_base - vnet.hit_frame_slope * f64::from(h));
+            let clear_term = if item.min_gap < 127.99 {
+                vnet.min_clear_w * (-item.min_gap / vnet.min_clear_scale.max(0.25)).exp()
+            } else {
+                0.0
+            };
+            let v_sum: f64 = item
+                .taps
+                .iter()
+                .enumerate()
+                .map(|(ti, tap)| {
+                    vnet.tap_weights.get(ti).copied().unwrap_or(1.0)
+                        * eval_deepsets_value(&vnet, &tap.features)
+                })
+                .sum();
+            let mut rebuilt = hit_term
+                + vnet.spawn_w * item.spawn_risk_sum
+                + clear_term
+                + vnet.value_w * v_sum;
+            if idx == 0 {
+                rebuilt += vnet.neutral_bias;
+            }
+            if Action::ALL.get(idx).copied().unwrap_or(Action::Neutral) != prev {
+                rebuilt += vnet.switch_penalty;
+            }
+            assert!(
+                (rebuilt - costs[idx]).abs() < 1e-9,
+                "idx={idx}: rebuilt={rebuilt} vs cost={}",
+                costs[idx]
+            );
+        }
+    }
+
+    #[test]
+    fn tier3_state_json_exports_player_enemies_and_rects() {
+        let config = crate::DangerConfig {
+            seed: 42,
+            difficulty: 2,
+            patterns: true,
+            powerups: false,
+            max_frames: 600,
+            heat_every: u32::MAX,
+            ..Default::default()
+        };
+        let mut game = NativeGame::new(dodge_core::NativeConfig {
+            seed: 42,
+            difficulty: 2,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..dodge_core::NativeConfig::new(42)
+        });
+        crate::start_game(&mut game).expect("start game");
+        let mut prev = RectSnapshot::new();
+        let mut saw_enemy = false;
+        let mut saw_rect = false;
+        let mut sink = |record: crate::FrameRecord| -> Result<(), String> {
+            let state = tier3_state_json(&game, &prev, 2);
+            assert_eq!(state["d"].as_u64(), Some(2));
+            assert!(state["spd"].as_f64().is_some_and(|v| v > 0.0 && v.is_finite()));
+            assert_eq!(state["p"].as_array().map(Vec::len), Some(5));
+            if let Some(enemies) = state["e"].as_array()
+                && !enemies.is_empty()
+            {
+                saw_enemy = true;
+                assert_eq!(enemies[0].as_array().map(Vec::len), Some(7));
+            }
+            if let Some(rects) = state["r"].as_array()
+                && !rects.is_empty()
+            {
+                saw_rect = true;
+                assert_eq!(rects[0].as_array().map(Vec::len), Some(9));
+            }
+            prev = rect_snapshot(&game);
+            let act = Action::from_name(record.x.unwrap_or(record.a)).map_err(|e| e.to_string())?;
+            game.advance_frame_headless(act.mask())
+                .map_err(|e| e.to_string())?;
+            Ok(())
+        };
+        crate::stream_episode(&config, crate::PolicyKind::Exact, Some(600), &mut sink)
+            .expect("stream episode");
+        assert!(saw_enemy, "expected at least one enemy in tier3_state_json");
+        assert!(saw_rect, "expected at least one pattern rect in tier3_state_json");
     }
 }

@@ -1,0 +1,551 @@
+{
+  "architecture": {
+    "enemy_enc": [
+      10,
+      16,
+      12
+    ],
+    "rect_enc": [
+      9,
+      12,
+      8
+    ],
+    "head": [
+      46,
+      24,
+      1
+    ],
+    "value_net_params": 1757,
+    "spawn_net_params": 97,
+    "tier1_base_params": 12498,
+    "total_neural_params": 14352,
+    "tap_frames": [
+      12,
+      24,
+      36
+    ],
+    "entity_radius": 64.0,
+    "legacy_spawn_key_removed": true
+  },
+  "spawn_net_provenance": {
+    "copied_from": "models/specialist_tier2_deepsets.json",
+    "val_auroc": 0.9933,
+    "interior_rate": 0.0,
+    "params": 97
+  },
+  "teacher_model": "models/specialist_tier2_ga_v2.json",
+  "stage1_bc": {
+    "train_states": 13392,
+    "val_states": 2676,
+    "train_top1_agreement": 0.853121280670166,
+    "val_top1_agreement": 0.8437967300415039,
+    "val_top2_agreement": 0.9577727913856506,
+    "val_mean_rank_corr": 0.9729821085929871,
+    "scalars": {
+      "hit_base": 6097.216864022508,
+      "hit_frame_slope": 51.33312796608914,
+      "value_w": 1.0,
+      "min_clear_w": 6.111676989165553,
+      "min_clear_scale": 3.251380133798012,
+      "spawn_w": 1.0438504514373792,
+      "neutral_bias": 0.26077853588668737,
+      "switch_penalty": 0.001674552561885273
+    },
+    "tap_weights": [
+      0.35,
+      0.35,
+      1.0
+    ]
+  },
+  "stage2_dagger": {
+    "train_states": 33215,
+    "val_states": 6684,
+    "train_top1_agreement": 0.8179135918617249,
+    "val_top1_agreement": 0.8055056929588318,
+    "val_top2_agreement": 0.9596050381660461,
+    "val_mean_rank_corr": 0.9738779067993164,
+    "scalars": {
+      "hit_base": 6097.216864022508,
+      "hit_frame_slope": 51.33312796608914,
+      "value_w": 1.0,
+      "min_clear_w": 6.111676989165553,
+      "min_clear_scale": 3.251380133798012,
+      "spawn_w": 1.0438504514373792,
+      "neutral_bias": 0.26077853588668737,
+      "switch_penalty": 0.001674552561885273
+    },
+    "tap_weights": [
+      0.35,
+      0.35,
+      1.0
+    ]
+  },
+  "stage2_holdout_25k": {
+    "arm_b_v2_stage1.json": {
+      "mean_frames": 23810.0,
+      "min_frames": 16757,
+      "capped": 15,
+      "games": 18,
+      "d1_mean": 23982.5,
+      "d2_mean": 23626.166666666668,
+      "d3_mean": 23821.333333333332,
+      "min_diff_mean": 23626.166666666668,
+      "agg_fps": 3028.004838380243
+    },
+    "arm_b_v2_bc_dagger.json": {
+      "mean_frames": 23296.38888888889,
+      "min_frames": 12248,
+      "capped": 14,
+      "games": 18,
+      "d1_mean": 25000.0,
+      "d2_mean": 25000.0,
+      "d3_mean": 19889.166666666668,
+      "min_diff_mean": 19889.166666666668,
+      "agg_fps": 2849.5227062731487
+    }
+  },
+  "stage3_rl_round1": {
+    "cf_actionable_checkpoints": 123,
+    "td_high_hazard_samples": 1656,
+    "td_safe_samples": 61545,
+    "cf_win_rate_before": 0.5086813702487095,
+    "cf_win_rate_after": 0.5279211637728766,
+    "td_auroc_before": 0.7123174551884464,
+    "td_auroc_after": 0.8118750568303107,
+    "bc_val_top1_before": 0.7489527463912964,
+    "bc_val_top1_after": 0.5966486930847168,
+    "bc_val_rank_after": 0.9124277234077454
+  },
+  "stage3_rl_round2": {
+    "cf_actionable_checkpoints": 227,
+    "td_high_hazard_samples": 2984,
+    "td_safe_samples": 123265,
+    "cf_win_rate_before": 0.5022970903522205,
+    "cf_win_rate_after": 0.5053598774885145,
+    "td_auroc_before": 0.6920148753046638,
+    "td_auroc_after": 0.7197084776339734,
+    "bc_val_top1_before": 0.7489527463912964,
+    "bc_val_top1_after": 0.7371334433555603,
+    "bc_val_rank_after": 0.9634125828742981
+  },
+  "stage3_rl_round2_gentle": {
+    "cf_actionable_checkpoints": 227,
+    "td_high_hazard_samples": 2984,
+    "td_safe_samples": 123265,
+    "cf_win_rate_before": 0.5022970903522205,
+    "cf_win_rate_after": 0.5022970903522205,
+    "td_auroc_before": 0.6920148753046638,
+    "td_auroc_after": 0.7101500941242839,
+    "bc_val_top1_before": 0.7489527463912964,
+    "bc_val_top1_after": 0.7467085719108582,
+    "bc_val_rank_after": 0.9660432934761047
+  },
+  "holdout_40k_progression": {
+    "arm_b_v2_stage1.json": {
+      "mean_frames": 34334.22222222222,
+      "min_frames": 16757,
+      "capped": 10,
+      "games": 18,
+      "d1_mean": 34505.333333333336,
+      "d2_mean": 32889.166666666664,
+      "d3_mean": 35608.166666666664,
+      "min_diff_mean": 32889.166666666664,
+      "agg_fps": 2575.2314931995347
+    },
+    "arm_b_v2_bc_dagger.json": {
+      "mean_frames": 33527.11111111111,
+      "min_frames": 12248,
+      "capped": 12,
+      "games": 18,
+      "d1_mean": 40000.0,
+      "d2_mean": 35692.166666666664,
+      "d3_mean": 24889.166666666668,
+      "min_diff_mean": 24889.166666666668,
+      "agg_fps": 2481.6449497266076
+    },
+    "arm_b_v2_rl_r1.json": {
+      "mean_frames": 31151.166666666668,
+      "min_frames": 604,
+      "capped": 10,
+      "games": 18,
+      "d1_mean": 35321.833333333336,
+      "d2_mean": 26681.166666666668,
+      "d3_mean": 31450.5,
+      "min_diff_mean": 26681.166666666668,
+      "agg_fps": 2385.4372691449003
+    },
+    "arm_b_v2_rl_r2.json": {
+      "mean_frames": 29796.38888888889,
+      "min_frames": 2853,
+      "capped": 8,
+      "games": 18,
+      "d1_mean": 37338.0,
+      "d2_mean": 30961.833333333332,
+      "d3_mean": 21089.333333333332,
+      "min_diff_mean": 21089.333333333332,
+      "agg_fps": 2677.6834825725973
+    },
+    "arm_b_v2_rl_r2_gentle.json": {
+      "mean_frames": 32467.0,
+      "min_frames": 9330,
+      "capped": 9,
+      "games": 18,
+      "d1_mean": 34888.333333333336,
+      "d2_mean": 27401.666666666668,
+      "d3_mean": 35111.0,
+      "min_diff_mean": 27401.666666666668,
+      "agg_fps": 2594.2053685724827
+    }
+  },
+  "pre_es_selected_checkpoint": "arm_b_v2_stage1.json",
+  "stage4_es": {
+    "holdout_seeds": [
+      30037,
+      30038,
+      30039,
+      30040,
+      30041,
+      30042
+    ],
+    "max_frames": 35000,
+    "base_summary": {
+      "mean_frames": 31277.777777777777,
+      "min_frames": 16757,
+      "capped": 12,
+      "games": 18,
+      "d1_mean": 31289.5,
+      "d2_mean": 30389.166666666668,
+      "d3_mean": 32154.666666666668,
+      "min_diff_mean": 30389.166666666668
+    },
+    "round1": [
+      {
+        "mean_frames": 31277.777777777777,
+        "min_frames": 16757,
+        "capped": 12,
+        "games": 18,
+        "d1_mean": 31289.5,
+        "d2_mean": 30389.166666666668,
+        "d3_mean": 32154.666666666668,
+        "min_diff_mean": 30389.166666666668,
+        "scalars": {
+          "hit_base": 6097.216864022508,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 1.0,
+          "min_clear_w": 6.111676989165553,
+          "min_clear_scale": 3.251380133798012,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.26077853588668737,
+          "switch_penalty": 0.001674552561885273,
+          "tap_weights": [
+            0.35,
+            0.35,
+            1.0
+          ]
+        }
+      },
+      {
+        "mean_frames": 27660.11111111111,
+        "min_frames": 6811,
+        "capped": 10,
+        "games": 18,
+        "d1_mean": 26596.5,
+        "d2_mean": 29425.333333333332,
+        "d3_mean": 26958.5,
+        "min_diff_mean": 26596.5,
+        "scalars": {
+          "hit_base": 6097.216864022508,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.9611303675217494,
+          "min_clear_w": 6.111676989165553,
+          "min_clear_scale": 3.251380133798012,
+          "spawn_w": 1.196303384099529,
+          "neutral_bias": 0.3327741502139852,
+          "switch_penalty": 0.001674552561885273,
+          "tap_weights": [
+            0.2580620806310637,
+            0.35580730913665093,
+            1.062883987667854
+          ]
+        }
+      },
+      {
+        "mean_frames": 26157.722222222223,
+        "min_frames": 695,
+        "capped": 8,
+        "games": 18,
+        "d1_mean": 29283.333333333332,
+        "d2_mean": 26076.833333333332,
+        "d3_mean": 23113.0,
+        "min_diff_mean": 23113.0,
+        "scalars": {
+          "hit_base": 6097.216864022508,
+          "hit_frame_slope": 51.06202031556494,
+          "value_w": 1.0,
+          "min_clear_w": 6.111676989165553,
+          "min_clear_scale": 3.251380133798012,
+          "spawn_w": 0.9693653563053661,
+          "neutral_bias": 0.2916148578993925,
+          "switch_penalty": 0.001674552561885273,
+          "tap_weights": [
+            0.3518885850313311,
+            0.35,
+            0.8671890406773806
+          ]
+        }
+      },
+      {
+        "mean_frames": 32367.944444444445,
+        "min_frames": 8799,
+        "capped": 14,
+        "games": 18,
+        "d1_mean": 35000.0,
+        "d2_mean": 33857.5,
+        "d3_mean": 28246.333333333332,
+        "min_diff_mean": 28246.333333333332,
+        "scalars": {
+          "hit_base": 6110.1513188806975,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.8253825319787191,
+          "min_clear_w": 6.54912257856562,
+          "min_clear_scale": 2.936849888039514,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.26077853588668737,
+          "switch_penalty": 0.0020791633349761572,
+          "tap_weights": [
+            0.2749027006428423,
+            0.37849423800574256,
+            0.933142442119203
+          ]
+        }
+      },
+      {
+        "mean_frames": 27112.833333333332,
+        "min_frames": 1727,
+        "capped": 9,
+        "games": 18,
+        "d1_mean": 32855.166666666664,
+        "d2_mean": 20049.166666666668,
+        "d3_mean": 28434.166666666668,
+        "min_diff_mean": 20049.166666666668,
+        "scalars": {
+          "hit_base": 5399.450119625402,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.9285469749673274,
+          "min_clear_w": 6.111676989165553,
+          "min_clear_scale": 3.4590706411551815,
+          "spawn_w": 1.189716632161012,
+          "neutral_bias": 0.26077853588668737,
+          "switch_penalty": 0.001674552561885273,
+          "tap_weights": [
+            0.2722398506542517,
+            0.3696283805332106,
+            0.8136500150796242
+          ]
+        }
+      },
+      {
+        "mean_frames": 32046.833333333332,
+        "min_frames": 14318,
+        "capped": 14,
+        "games": 18,
+        "d1_mean": 35000.0,
+        "d2_mean": 31203.166666666668,
+        "d3_mean": 29937.333333333332,
+        "min_diff_mean": 29937.333333333332,
+        "scalars": {
+          "hit_base": 5902.6268893406495,
+          "hit_frame_slope": 46.321189205435786,
+          "value_w": 1.0,
+          "min_clear_w": 5.3764239493782835,
+          "min_clear_scale": 3.251380133798012,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.24127927858972623,
+          "switch_penalty": 0.05724942610986451,
+          "tap_weights": [
+            0.35,
+            0.3920372027652191,
+            1.0652389729992775
+          ]
+        }
+      }
+    ],
+    "round2": [
+      {
+        "mean_frames": 32367.944444444445,
+        "min_frames": 8799,
+        "capped": 14,
+        "games": 18,
+        "d1_mean": 35000.0,
+        "d2_mean": 33857.5,
+        "d3_mean": 28246.333333333332,
+        "min_diff_mean": 28246.333333333332,
+        "scalars": {
+          "hit_base": 6110.1513188806975,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.8253825319787191,
+          "min_clear_w": 6.54912257856562,
+          "min_clear_scale": 2.936849888039514,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.26077853588668737,
+          "switch_penalty": 0.0020791633349761572,
+          "tap_weights": [
+            0.2749027006428423,
+            0.37849423800574256,
+            0.933142442119203
+          ]
+        }
+      },
+      {
+        "mean_frames": 23779.61111111111,
+        "min_frames": 4224,
+        "capped": 9,
+        "games": 18,
+        "d1_mean": 31339.333333333332,
+        "d2_mean": 29488.5,
+        "d3_mean": 10511.0,
+        "min_diff_mean": 10511.0,
+        "scalars": {
+          "hit_base": 6110.1513188806975,
+          "hit_frame_slope": 51.219926135949,
+          "value_w": 0.947817823018558,
+          "min_clear_w": 6.54912257856562,
+          "min_clear_scale": 2.936849888039514,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.2398974650080562,
+          "switch_penalty": 0.1585318036163136,
+          "tap_weights": [
+            0.24475960091366822,
+            0.38046467962041886,
+            0.8833786419200439
+          ]
+        }
+      },
+      {
+        "mean_frames": 30425.222222222223,
+        "min_frames": 7183,
+        "capped": 10,
+        "games": 18,
+        "d1_mean": 31143.166666666668,
+        "d2_mean": 33422.333333333336,
+        "d3_mean": 26710.166666666668,
+        "min_diff_mean": 26710.166666666668,
+        "scalars": {
+          "hit_base": 6317.9202130393705,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.8954091330373745,
+          "min_clear_w": 6.836028684110637,
+          "min_clear_scale": 2.6547790527039568,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.26077853588668737,
+          "switch_penalty": 0.0020791633349761572,
+          "tap_weights": [
+            0.2479616264393871,
+            0.37849423800574256,
+            0.873785080623688
+          ]
+        }
+      },
+      {
+        "mean_frames": 27297.11111111111,
+        "min_frames": 4444,
+        "capped": 12,
+        "games": 18,
+        "d1_mean": 30471.666666666668,
+        "d2_mean": 29419.5,
+        "d3_mean": 22000.166666666668,
+        "min_diff_mean": 22000.166666666668,
+        "scalars": {
+          "hit_base": 6283.306271315245,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.7493629389238408,
+          "min_clear_w": 6.394452591636751,
+          "min_clear_scale": 3.3151321383211734,
+          "spawn_w": 1.0438504514373792,
+          "neutral_bias": 0.24575239179598707,
+          "switch_penalty": 0.07435013720195457,
+          "tap_weights": [
+            0.2749027006428423,
+            0.37849423800574256,
+            0.933142442119203
+          ]
+        }
+      },
+      {
+        "mean_frames": 29227.555555555555,
+        "min_frames": 3229,
+        "capped": 10,
+        "games": 18,
+        "d1_mean": 26344.666666666668,
+        "d2_mean": 31707.833333333332,
+        "d3_mean": 29630.166666666668,
+        "min_diff_mean": 26344.666666666668,
+        "scalars": {
+          "hit_base": 5333.60304136527,
+          "hit_frame_slope": 51.33312796608914,
+          "value_w": 0.8363651722073281,
+          "min_clear_w": 6.369719409591774,
+          "min_clear_scale": 3.0363910050880434,
+          "spawn_w": 1.0194468932704779,
+          "neutral_bias": 0.2627693197111509,
+          "switch_penalty": 0.0024854745063401765,
+          "tap_weights": [
+            0.2749027006428423,
+            0.37849423800574256,
+            0.9485368219635457
+          ]
+        }
+      },
+      {
+        "mean_frames": 26868.722222222223,
+        "min_frames": 8019,
+        "capped": 10,
+        "games": 18,
+        "d1_mean": 25334.333333333332,
+        "d2_mean": 25576.0,
+        "d3_mean": 29695.833333333332,
+        "min_diff_mean": 25334.333333333332,
+        "scalars": {
+          "hit_base": 6110.1513188806975,
+          "hit_frame_slope": 56.47835841938036,
+          "value_w": 0.7181041944184952,
+          "min_clear_w": 6.052968751728001,
+          "min_clear_scale": 2.936849888039514,
+          "spawn_w": 0.9705063883115055,
+          "neutral_bias": 0.26077853588668737,
+          "switch_penalty": 0.0020791633349761572,
+          "tap_weights": [
+            0.2351166318137005,
+            0.3853726721335403,
+            0.9115727156592309
+          ]
+        }
+      }
+    ],
+    "final_summary": {
+      "mean_frames": 32367.944444444445,
+      "min_frames": 8799,
+      "capped": 14,
+      "games": 18,
+      "d1_mean": 35000.0,
+      "d2_mean": 33857.5,
+      "d3_mean": 28246.333333333332,
+      "min_diff_mean": 28246.333333333332
+    },
+    "final_scalars": {
+      "hit_base": 6110.1513188806975,
+      "hit_frame_slope": 51.33312796608914,
+      "value_w": 0.8253825319787191,
+      "min_clear_w": 6.54912257856562,
+      "min_clear_scale": 2.936849888039514,
+      "spawn_w": 1.0438504514373792,
+      "neutral_bias": 0.26077853588668737,
+      "switch_penalty": 0.0020791633349761572,
+      "tap_weights": [
+        0.2749027006428423,
+        0.37849423800574256,
+        0.933142442119203
+      ]
+    }
+  }
+}

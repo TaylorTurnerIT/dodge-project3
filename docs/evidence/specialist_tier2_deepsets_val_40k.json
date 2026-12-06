@@ -1,0 +1,565 @@
+{
+  "policy": "hnn",
+  "split": "val",
+  "seeds": [
+    31001,
+    31002,
+    31003,
+    31004,
+    31005,
+    31006,
+    31007,
+    31008,
+    31009,
+    31010,
+    31011,
+    31012,
+    31013,
+    31014,
+    31015,
+    31016
+  ],
+  "difficulties": [
+    1,
+    2,
+    3
+  ],
+  "patterns": true,
+  "powerups": false,
+  "max_frames": 40000,
+  "physics_model": "models/specialist_tier2_deepsets.json",
+  "model_id": null,
+  "adapter_dir": null,
+  "per_difficulty": {
+    "1": {
+      "games": 16,
+      "mean_frames": 19466.625,
+      "q1_frames": 4179,
+      "median_frames": 14222.0,
+      "min_frames": 2374,
+      "max_frames": 40000,
+      "deaths": 13,
+      "capped": 3,
+      "mean_ms_per_decision": 0.2916503469750263,
+      "death_causes": {}
+    },
+    "2": {
+      "games": 16,
+      "mean_frames": 19184.875,
+      "q1_frames": 4553,
+      "median_frames": 21187.0,
+      "min_frames": 413,
+      "max_frames": 40000,
+      "deaths": 14,
+      "capped": 2,
+      "mean_ms_per_decision": 0.42687508009828956,
+      "death_causes": {}
+    },
+    "3": {
+      "games": 16,
+      "mean_frames": 20102.875,
+      "q1_frames": 5872,
+      "median_frames": 19825.0,
+      "min_frames": 2331,
+      "max_frames": 40000,
+      "deaths": 13,
+      "capped": 3,
+      "mean_ms_per_decision": 0.45376751910706487,
+      "death_causes": {}
+    }
+  },
+  "overall": {
+    "games": 48,
+    "mean_frames": 19584.791666666668,
+    "q1_frames": 4941,
+    "median_frames": 19774.5,
+    "min_frames": 413,
+    "max_frames": 40000,
+    "deaths": 40,
+    "capped": 8,
+    "mean_ms_per_decision": 0.3907643153934603,
+    "death_causes": {}
+  },
+  "rows": [
+    {
+      "difficulty": 1,
+      "seed": 31001,
+      "alive_frames": 2374,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31002,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31003,
+      "alive_frames": 12499,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31004,
+      "alive_frames": 39828,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31005,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31006,
+      "alive_frames": 23024,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31007,
+      "alive_frames": 4179,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31008,
+      "alive_frames": 12483,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31009,
+      "alive_frames": 4176,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31010,
+      "alive_frames": 29032,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31011,
+      "alive_frames": 15945,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31012,
+      "alive_frames": 5859,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31013,
+      "alive_frames": 3964,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31014,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31015,
+      "alive_frames": 29769,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 1,
+      "seed": 31016,
+      "alive_frames": 8334,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.2916503469750263
+    },
+    {
+      "difficulty": 2,
+      "seed": 31001,
+      "alive_frames": 648,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31002,
+      "alive_frames": 14695,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31003,
+      "alive_frames": 413,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31004,
+      "alive_frames": 6864,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31005,
+      "alive_frames": 31532,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31006,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31007,
+      "alive_frames": 4553,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31008,
+      "alive_frames": 33753,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31009,
+      "alive_frames": 957,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31010,
+      "alive_frames": 19995,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31011,
+      "alive_frames": 22379,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31012,
+      "alive_frames": 28267,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31013,
+      "alive_frames": 4941,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31014,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31015,
+      "alive_frames": 25752,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 2,
+      "seed": 31016,
+      "alive_frames": 32209,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.42687508009828956
+    },
+    {
+      "difficulty": 3,
+      "seed": 31001,
+      "alive_frames": 20096,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31002,
+      "alive_frames": 35556,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31003,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31004,
+      "alive_frames": 2402,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31005,
+      "alive_frames": 30046,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31006,
+      "alive_frames": 14368,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31007,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31008,
+      "alive_frames": 5880,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31009,
+      "alive_frames": 17193,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31010,
+      "alive_frames": 2331,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31011,
+      "alive_frames": 23226,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31012,
+      "alive_frames": 22367,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31013,
+      "alive_frames": 5872,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31014,
+      "alive_frames": 2755,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31015,
+      "alive_frames": 40000,
+      "dead": false,
+      "capped": true,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    },
+    {
+      "difficulty": 3,
+      "seed": 31016,
+      "alive_frames": 19554,
+      "dead": true,
+      "capped": false,
+      "death_cause": null,
+      "score": null,
+      "ms_per_decision": 0.45376751910706487
+    }
+  ]
+}

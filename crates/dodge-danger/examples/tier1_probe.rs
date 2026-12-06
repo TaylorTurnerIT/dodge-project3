@@ -100,6 +100,50 @@ fn near_wall(e: &SnapEnemy) -> bool {
     e.x <= 4.0 || e.x + e.size >= 124.0 || e.y <= 4.0 || e.y + e.size >= 124.0
 }
 
+fn write_player_row(
+    w: &mut BufWriter<File>,
+    seed: u32,
+    before: &dodge_core::PlayerState,
+    after: &dodge_core::PlayerState,
+    ax: f64,
+    ay: f64,
+) -> Result<(), String> {
+    writeln!(
+        w,
+        "{seed},{:.6},{:.6},{:.6},{:.6},{ax:.1},{ay:.1},{:.6},{:.6},{:.6},{:.6}",
+        before.x.to_double(),
+        before.y.to_double(),
+        before.vx.to_double(),
+        before.vy.to_double(),
+        after.x.to_double(),
+        after.y.to_double(),
+        after.vx.to_double(),
+        after.vy.to_double(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn lcg_next(state: &mut u64) -> u64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    *state
+}
+
+fn dir_to_action(dx: i32, dy: i32) -> Action {
+    match (dx.clamp(-1, 1), dy.clamp(-1, 1)) {
+        (-1, 0) => Action::Left,
+        (1, 0) => Action::Right,
+        (0, -1) => Action::Up,
+        (0, 1) => Action::Down,
+        (-1, -1) => Action::UpLeft,
+        (1, -1) => Action::UpRight,
+        (-1, 1) => Action::DownLeft,
+        (1, 1) => Action::DownRight,
+        _ => Action::Neutral,
+    }
+}
+
 fn rect_overlaps(e: &SnapEnemy, vx_pre: f64, vy_pre: f64, rect: &[f64; 6]) -> bool {
     let (rx, ry, rw, rh) = (rect[0], rect[1], rect[2], rect[3]);
     e.x + vx_pre < rx + rw && e.x + e.size > rx && e.y + e.size > ry && e.y + vy_pre < ry + rh
@@ -153,11 +197,11 @@ fn main() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     writeln!(
         rects_w,
-        "seed,x,y,w,h,vx,vy,vw,vh,progress,trend,moving,dvx,dvy,dvw,dvh,dprogress,is_lethal"
+        "seed,x,y,w,h,vx,vy,vw,vh,progress,trend,moving,lethal_age,osc_w,osc_h,dvx,dvy,dvw,dvh,dprogress,is_lethal"
     )
     .map_err(|e| e.to_string())?;
 
-    // Exploratory wall-hugging schedule in D1 so player walls and corners are densely sampled.
+    // Exploratory wall-hugging schedule in D1..D3 so player walls and corners are densely sampled.
     let wall_schedule = [
         (Action::Left, 45_u32),
         (Action::Up, 45),
@@ -199,26 +243,77 @@ fn main() -> Result<(), String> {
                     break;
                 }
                 let p_after = game.player();
-                writeln!(
-                    player_w,
-                    "{seed},{:.6},{:.6},{:.6},{:.6},{:.1},{:.1},{:.6},{:.6},{:.6},{:.6}",
-                    p_before.x.to_double(),
-                    p_before.y.to_double(),
-                    p_before.vx.to_double(),
-                    p_before.vy.to_double(),
-                    ax,
-                    ay,
-                    p_after.x.to_double(),
-                    p_after.y.to_double(),
-                    p_after.vx.to_double(),
-                    p_after.vy.to_double()
-                )
-                .map_err(|e| e.to_string())?;
+                write_player_row(&mut player_w, seed, &p_before, &p_after, ax, ay)?;
             }
         }
     }
 
+    // Second D1 exploratory pass: random action bursts interspersed with Neutral coasting and wall reversals.
+    for seed in first_seed..first_seed + num_seeds {
+        let mut game = NativeGame::new(NativeConfig {
+            seed,
+            difficulty: 1,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..NativeConfig::new(seed)
+        });
+        start_game(&mut game)?;
+        let mut rng = u64::from(seed).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5_5A5A_1234_5678;
+        let mut cur_action = Action::Neutral;
+        let mut burst_left = 0_u32;
+        let mut want_neutral = false;
+        for _ in 0..700_u32 {
+            if burst_left == 0 {
+                if want_neutral {
+                    cur_action = Action::Neutral;
+                    burst_left = 1 + (lcg_next(&mut rng) % 12) as u32;
+                    want_neutral = false;
+                } else {
+                    let p = game.player();
+                    let (px, py) = (p.x.to_double(), p.y.to_double());
+                    let (vx, vy) = (p.vx.to_double(), p.vy.to_double());
+                    if (px <= 10.0 || px >= 117.0 || py <= 10.0 || py >= 117.0)
+                        && (lcg_next(&mut rng) % 2 == 0)
+                    {
+                        let rx = if vx.abs() > 0.2 {
+                            -vx.signum() as i32
+                        } else if px < 64.0 {
+                            1
+                        } else {
+                            -1
+                        };
+                        let ry = if vy.abs() > 0.2 {
+                            -vy.signum() as i32
+                        } else if py < 64.0 {
+                            1
+                        } else {
+                            -1
+                        };
+                        cur_action = dir_to_action(rx, ry);
+                    } else {
+                        let idx = (lcg_next(&mut rng) % 8) as usize + 1;
+                        cur_action = Action::ALL.get(idx).copied().unwrap_or(Action::Right);
+                    }
+                    burst_left = 1 + (lcg_next(&mut rng) % 10) as u32;
+                    want_neutral = lcg_next(&mut rng) % 2 == 0;
+                }
+            }
+            burst_left -= 1;
+            let (ax, ay) = action_dir(cur_action);
+            let p_before = game.player();
+            let res = game
+                .advance_frame_headless(cur_action.mask())
+                .map_err(|e| e.to_string())?;
+            if res.dead {
+                break;
+            }
+            let p_after = game.player();
+            write_player_row(&mut player_w, seed, &p_before, &p_after, ax, ay)?;
+        }
+    }
+
     let mut delayed_pairs: Vec<(u32, f64, usize)> = Vec::new();
+    let mut wall_bounces = [0_usize; 4];
 
     for difficulty in 1_u8..=3 {
         for seed in first_seed..first_seed + num_seeds {
@@ -232,6 +327,9 @@ fn main() -> Result<(), String> {
             start_game(&mut game)?;
             hnnplan::set_history(Vec::new());
             let mut prev_rects: Option<hnnplan::RectSnapshot> = None;
+            let mut prev_rect_deltas: Vec<[f64; 2]> = Vec::new();
+            let mut prev_rect_ages: Vec<Option<u32>> = Vec::new();
+            let mut rect_consec = false;
 
             for frame in 0..rebound_frames {
                 let cur_rects = hnnplan::rect_snapshot(&game);
@@ -270,17 +368,7 @@ fn main() -> Result<(), String> {
                     let (bpx, bpy) = (p_before.x.to_double(), p_before.y.to_double());
                     let boundary = bpx <= 5.0 || bpx >= 122.0 || bpy <= 5.0 || bpy >= 122.0;
                     if boundary || frame % 2 == 0 {
-                        writeln!(
-                            player_w,
-                            "{seed},{bpx:.6},{bpy:.6},{:.6},{:.6},{ax:.1},{ay:.1},{:.6},{:.6},{:.6},{:.6}",
-                            p_before.vx.to_double(),
-                            p_before.vy.to_double(),
-                            p_after.x.to_double(),
-                            p_after.y.to_double(),
-                            p_after.vx.to_double(),
-                            p_after.vy.to_double(),
-                        )
-                        .map_err(|e| e.to_string())?;
+                        write_player_row(&mut player_w, seed, &p_before, &p_after, ax, ay)?;
                     }
                 }
 
@@ -351,6 +439,20 @@ fn main() -> Result<(), String> {
                         ))
                     } else if ov_rects.is_empty() && wall_zone {
                         let dv = (a.vx - vx_pre).hypot(a.vy - vy_pre);
+                        if dv > 0.05 {
+                            if b.x <= 4.0 {
+                                wall_bounces[0] += 1;
+                            }
+                            if b.x + b.size >= 124.0 {
+                                wall_bounces[1] += 1;
+                            }
+                            if b.y <= 4.0 {
+                                wall_bounces[2] += 1;
+                            }
+                            if b.y + b.size >= 124.0 {
+                                wall_bounces[3] += 1;
+                            }
+                        }
                         if dv > 0.05 || frame.is_multiple_of(5) {
                             Some(hnnplan::rebound_input(
                                 [b.x, b.y, vx_pre, vy_pre, b.size],
@@ -531,15 +633,79 @@ fn main() -> Result<(), String> {
                     }
                 }
 
-                // 5. Pattern rectangle consecutive triples (prev -> cur -> after).
+                // 5. Pattern rectangle consecutive triples (prev -> cur -> after), tracking lethal_age & oscillation.
+                let known_prev = prev_rects
+                    .as_ref()
+                    .is_some_and(|p| p.len() == cur_rects.len());
+                let cur_deltas: Vec<[f64; 2]> = if let Some(prev) = &prev_rects
+                    && known_prev
+                {
+                    cur_rects
+                        .iter()
+                        .zip(prev.iter())
+                        .map(|(c, p)| [c[2] - p[2], c[3] - p[3]])
+                        .collect()
+                } else {
+                    vec![[0.0, 0.0]; cur_rects.len()]
+                };
+                let cur_osc: Vec<[bool; 2]> = cur_deltas
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, delta)| {
+                        let old = prev_rect_deltas.get(idx).copied().unwrap_or([0.0, 0.0]);
+                        std::array::from_fn(|axis| {
+                            rect_consec
+                                && delta[axis].abs() > 0.05
+                                && (old[axis] + delta[axis]).abs() < 0.001
+                        })
+                    })
+                    .collect();
+                let cur_ages: Vec<Option<u32>> = if let Some(prev) = &prev_rects
+                    && known_prev
+                {
+                    cur_rects
+                        .iter()
+                        .zip(prev.iter())
+                        .enumerate()
+                        .map(|(idx, (c, p))| {
+                            if c[5] > 0.5 || c[4] < 1.999 || p[..4] != c[..4] {
+                                return None;
+                            }
+                            if p[4] < 1.999 {
+                                return Some(1);
+                            }
+                            if rect_consec {
+                                prev_rect_ages
+                                    .get(idx)
+                                    .copied()
+                                    .flatten()
+                                    .map(|age| age + 1)
+                            } else {
+                                None
+                            }
+                        })
+                        .collect()
+                } else {
+                    vec![None; cur_rects.len()]
+                };
+
                 if frame < 8000
                     && let Some(prev) = &prev_rects
                     && prev.len() == cur_rects.len()
                     && cur_rects.len() == after_rects.len()
                 {
-                    for ((p, c), n) in prev.iter().zip(cur_rects.iter()).zip(after_rects.iter()) {
+                    for (idx, ((p, c), n)) in prev
+                        .iter()
+                        .zip(cur_rects.iter())
+                        .zip(after_rects.iter())
+                        .enumerate()
+                    {
                         let moving = c[5] > 0.5;
-                        if frame >= short_frames && !moving {
+                        let static_interesting = !moving
+                            && (c[4] >= 1.85
+                                || (c[4] - p[4]) < -1e-3
+                                || (n[4] - c[4]).abs() > 1e-4);
+                        if frame >= short_frames && !moving && !static_interesting {
                             continue;
                         }
                         let vx = c[0] - p[0];
@@ -563,21 +729,28 @@ fn main() -> Result<(), String> {
                         let dvw = vw_next - vw;
                         let dvh = vh_next - vh;
                         let dprogress = n[4] - c[4];
+                        let lethal_age = cur_ages.get(idx).copied().flatten().unwrap_or(0);
+                        let osc = cur_osc.get(idx).copied().unwrap_or([false, false]);
                         let is_lethal = i32::from(moving || n[4] >= 2.0 - 1e-6);
                         writeln!(
                             rects_w,
-                            "{seed},{:.6},{:.6},{:.6},{:.6},{vx:.6},{vy:.6},{vw:.6},{vh:.6},{:.6},{trend:.1},{},{dvx:.6},{dvy:.6},{dvw:.6},{dvh:.6},{dprogress:.6},{is_lethal}",
+                            "{seed},{:.6},{:.6},{:.6},{:.6},{vx:.6},{vy:.6},{vw:.6},{vh:.6},{:.6},{trend:.1},{},{lethal_age},{},{},{dvx:.6},{dvy:.6},{dvw:.6},{dvh:.6},{dprogress:.6},{is_lethal}",
                             c[0],
                             c[1],
                             c[2],
                             c[3],
                             c[4],
-                            i32::from(moving)
+                            i32::from(moving),
+                            i32::from(osc[0]),
+                            i32::from(osc[1]),
                         )
                         .map_err(|e| e.to_string())?;
                     }
                 }
 
+                prev_rect_deltas = cur_deltas;
+                prev_rect_ages = cur_ages;
+                rect_consec = !cur_rects.is_empty();
                 prev_rects = Some(cur_rects);
             }
         }
@@ -596,6 +769,10 @@ fn main() -> Result<(), String> {
     rebound_w.flush().map_err(|e| e.to_string())?;
     lifecycle_w.flush().map_err(|e| e.to_string())?;
     rects_w.flush().map_err(|e| e.to_string())?;
-    println!("wrote Tier 1 traces to {}", out_dir.display());
+    println!(
+        "wrote Tier 1 traces to {} (wall bounces L/R/T/B: {:?})",
+        out_dir.display(),
+        wall_bounces
+    );
     Ok(())
 }

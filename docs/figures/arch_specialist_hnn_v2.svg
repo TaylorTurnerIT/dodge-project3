@@ -1,0 +1,770 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 3724" width="1360" height="3724">
+<defs>
+  <pattern id="dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <circle cx="10" cy="10" r="1.25" fill="#d9d8e4" />
+  </pattern>
+  <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="116%">
+    <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#181726" flood-opacity="0.06" />
+  </filter>
+  <filter id="pill-shadow" x="-10%" y="-15%" width="120%" height="140%">
+    <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#181726" flood-opacity="0.05" />
+  </filter>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#8e8d9e" />
+  </marker>
+  <marker id="arrow-stream" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7467d4" />
+  </marker>
+</defs>
+<style>
+  .sans { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mono { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; }
+  .pill-txt { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: #24232e; }
+  .edge-line { fill: none; stroke: #8e8d9e; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .stream-line { fill: none; stroke: #7467d4; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .loop-line { fill: none; stroke: #7467d4; stroke-width: 1.8; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<rect width="1360" height="3724" fill="#f4f4f8" />
+<rect width="1360" height="3724" fill="url(#dot-grid)" />
+<rect x="0" y="0" width="1360" height="110.0" fill="#fafafd" />
+<line x1="0" y1="110.0" x2="1360" y2="110.0" stroke="#dfdee8" stroke-width="1.4" />
+<text x="32.0" y="48.0" class="sans" font-size="28" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">SpecialistHNNPlanner v2</text>
+<text x="32.0" y="86.0" class="sans" font-size="14.5" font-weight="400" fill="#6c6b7d" text-anchor="start" xml:space="preserve">Tier 1.1 learned 36-frame world model  +  Tier 2 v2 learned cost and spawn heads  (no engine cloning, no legacy physics or event laws)</text>
+<rect x="766.4" y="23.0" width="149.4" height="30.0" rx="15.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="841.1" y="42.2" class="sans" font-size="12" font-weight="600" fill="#2d6a43" text-anchor="middle">12,498p world model</text>
+<rect x="925.8" y="23.0" width="129.6" height="30.0" rx="15.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="990.6" y="42.2" class="sans" font-size="12" font-weight="600" fill="#8c3452" text-anchor="middle">14,352p Arm B v2</text>
+<rect x="1065.4" y="23.0" width="116.4" height="30.0" rx="15.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.3" />
+<text x="1123.6" y="42.2" class="sans" font-size="12" font-weight="600" fill="#3b3275" text-anchor="middle">Horizon T = 36</text>
+<rect x="1191.8" y="23.0" width="136.2" height="30.0" rx="15.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="1259.9" y="42.2" class="sans" font-size="12" font-weight="600" fill="#1f5f69" text-anchor="middle">No PicoRng access</text>
+<rect x="24.0" y="126.0" width="1312.0" height="206.0" rx="12" fill="#f6f8fe" stroke="#93a9e6" stroke-width="1.6" stroke-dasharray="9 6" />
+<text x="40.0" y="150.0" class="sans" font-size="13" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">INPUTS  ·  Tier 3 boundary: privileged exact state</text>
+<text x="1320.0" y="150.0" class="sans" font-size="12" font-weight="500" fill="#33509c" text-anchor="end" xml:space="preserve">not learned  ·  perception stays outside Tier 1 / Tier 2  ·  zero PicoRng access</text>
+<rect x="36.0" y="164.0" width="214.0" height="156.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="48.0" y="185.0" class="sans" font-size="13.5" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Player (t = 0)</text>
+<rect x="44.0" y="195.0" width="198.0" height="76.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="49.0" y="200.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="68.0" y="212.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="52.0" y="231.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">p<tspan dy="2.6" font-size="8.4">0</tspan><tspan dy="-2.6"> = (px, py)     [2]</tspan></text>
+<text x="52.0" y="247.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">v<tspan dy="2.6" font-size="8.4">0</tspan><tspan dy="-2.6"> = (pvx, pvy)   [2]</tspan></text>
+<text x="52.0" y="263.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">size               [1]</text>
+<path d="M 143.0 320.0 L 143.0 372.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="96.1" y="342.0" width="93.9" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="143.0" y="355.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">p<tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6">, v</tspan><tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6">, size</tspan></text>
+<rect x="262.0" y="164.0" width="206.0" height="156.0" rx="10.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="274.0" y="185.0" class="sans" font-size="13.5" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Candidate Actions</text>
+<rect x="270.0" y="195.0" width="190.0" height="92.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="275.0" y="200.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="294.0" y="212.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="278.0" y="231.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">Action::ALL     [9, 2]</text>
+<text x="278.0" y="247.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">Neutral + 8 dirs</text>
+<text x="278.0" y="263.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">a <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {−1, 0, 1}²</text>
+<text x="278.0" y="279.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">prev_action     [1]</text>
+<path d="M 365.0 320.0 L 365.0 372.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="311.7" y="342.0" width="106.7" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="365.0" y="355.6" class="pill-txt" fill="#7467d4" text-anchor="middle">a [9, 2], prev</text>
+<rect x="480.0" y="164.0" width="336.0" height="156.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="492.0" y="185.0" class="sans" font-size="13.5" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Enemies (t = 0)</text>
+<rect x="488.0" y="195.0" width="320.0" height="108.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="493.0" y="200.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="512.0" y="212.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="496.0" y="231.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">read_exact_bodies              [N]</text>
+<text x="496.0" y="247.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">q, v, size, rate, moves</text>
+<text x="496.0" y="263.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">kind <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {0 normal, 1 kamikaze}</text>
+<text x="496.0" y="279.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">blast, growing, dying, inside</text>
+<text x="496.0" y="295.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">pickups filtered out</text>
+<path d="M 648.0 320.0 L 648.0 372.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="601.1" y="342.0" width="93.9" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="648.0" y="355.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">enemies<tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6"> [N]</tspan></text>
+<rect x="828.0" y="164.0" width="206.0" height="156.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="840.0" y="185.0" class="sans" font-size="13.5" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Clock + Difficulty</text>
+<rect x="836.0" y="195.0" width="190.0" height="92.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="841.0" y="200.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="860.0" y="212.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="844.0" y="231.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">speed · freeze_rate</text>
+<text x="844.0" y="247.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">  → global_rate  [1]</text>
+<text x="844.0" y="263.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">speed            [1]</text>
+<text x="844.0" y="279.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">difficulty <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {1,2,3}</text>
+<path d="M 931.0 320.0 L 931.0 372.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="868.1" y="342.0" width="125.9" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="931.0" y="355.6" class="pill-txt" fill="#7467d4" text-anchor="middle">speed, difficulty</text>
+<rect x="1046.0" y="164.0" width="278.0" height="156.0" rx="10.0" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1058.0" y="185.0" class="sans" font-size="13.5" font-weight="700" fill="#33509c" text-anchor="start" xml:space="preserve">Active Rects (t = 0)</text>
+<rect x="1054.0" y="195.0" width="262.0" height="108.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="1059.0" y="200.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="1078.0" y="212.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="1062.0" y="231.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rect_snapshot        [R, 6]</text>
+<text x="1062.0" y="247.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">x, y, w, h, progress, moving</text>
+<text x="1062.0" y="263.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">+ 1-frame history →</text>
+<text x="1062.0" y="279.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">vx, vy, vw, vh, trend,</text>
+<text x="1062.0" y="295.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">lethal_age, oscillation</text>
+<path d="M 1185.0 320.0 L 1185.0 372.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1144.5" y="342.0" width="81.0" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1185.0" y="355.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">rects<tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6"> [R]</tspan></text>
+<rect x="24.0" y="372.0" width="1312.0" height="214.0" rx="10.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.60" filter="url(#card-shadow)" />
+<text x="40.0" y="395.0" class="sans" font-size="14.5" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Pre-Rollout Shared Stage  ·  once per decision, before the 9 action rollouts</text>
+<rect x="36.0" y="408.0" width="500.0" height="168.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="415.9" y="414.0" width="112.1" height="20.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="472.0" y="427.7" class="mono" font-size="10.5" font-weight="600" fill="#1f5f69" text-anchor="middle">no extra params</text>
+<text x="48.0" y="429.0" class="sans" font-size="13.5" font-weight="700" fill="#1f5f69" text-anchor="start" xml:space="preserve">Inference Reuse</text>
+<text x="50.0" y="457.0" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">flattened weights, zero-allocation MLP forward</text>
+<text x="50.0" y="473.5" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">LifecycleNet cache: 16 adult-enemy idle rows</text>
+<text x="50.0" y="490.0" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">  growing {0,1} × kind {0,1} × size {3,4,5,6}</text>
+<text x="50.0" y="506.5" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">PotentialNet force table: 529 × 529 × 2 kinds</text>
+<text x="50.0" y="523.0" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">  0.5 px grid, bilinear lookup in the rollout</text>
+<text x="50.0" y="539.5" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">bodies read once, then copied for each action</text>
+<text x="50.0" y="556.0" class="mono" font-size="11.3" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">p, v, actions, speed, difficulty pass through</text>
+<rect x="552.0" y="408.0" width="772.0" height="168.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="1101.4" y="414.0" width="214.6" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="1208.7" y="427.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">1,767 params · part of Tier 1.1</text>
+<text x="564.0" y="429.0" class="sans" font-size="13.5" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">RectDynamicsNet  ·  preroll t = 1..36</text>
+<rect x="560.0" y="439.0" width="756.0" height="42.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="565.0" y="444.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="584.0" y="456.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="611.0" y="456.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">x, y, w, h /128 · vx, vy, vw, vh /4 · progress/2 · trend · moving</text>
+<text x="611.0" y="472.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">lethal_age/512 · oscillating x, y                           [R, 14]</text>
+<rect x="614.0" y="490.0" width="178.0" height="28.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="703.0" y="508.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(14 → 32) · 480</text>
+<rect x="797.0" y="490.0" width="46.0" height="28.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="820.0" y="508.0" class="mono" font-size="11.2" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 843.0 504.0 L 861.0 504.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="861.0" y="490.0" width="188.0" height="28.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="955.0" y="508.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(32 → 32) · 1,056</text>
+<rect x="1054.0" y="490.0" width="46.0" height="28.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="1077.0" y="508.0" class="mono" font-size="11.2" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 1100.0 504.0 L 1118.0 504.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1118.0" y="490.0" width="178.0" height="28.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="1207.0" y="508.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(32 → 7) · 231</text>
+<rect x="560.0" y="524.0" width="756.0" height="42.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="565.0" y="529.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="584.0" y="541.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="611.0" y="541.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vx, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vy, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vw, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vh, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>progress, lethal logit, accel gate    [R, 7]</text>
+<text x="611.0" y="557.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">→ rects<tspan dy="2.6" font-size="8.6">0..36</tspan><tspan dy="-2.6"> [37, R]: one table, shared read-only by all 9 actions</tspan></text>
+<rect x="30.0" y="634.0" width="1312.0" height="1682.0" rx="12.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.00" />
+<rect x="24.0" y="628.0" width="1312.0" height="1682.0" rx="12.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.60" filter="url(#card-shadow)" />
+<line x1="24" y1="667.0" x2="1336" y2="667.0" stroke="#d5cef2" stroke-width="1.2" />
+<rect x="40.0" y="636.0" width="42.0" height="24.0" rx="12.0" fill="#776bc6" stroke="#776bc6" stroke-width="1.3" />
+<text x="61.0" y="652.2" class="mono" font-size="12" font-weight="600" fill="#ffffff" text-anchor="middle">×36</text>
+<text x="100.0" y="654.0" class="sans" font-size="15" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Tier 1.1 World Model Rollout  (t = 1..36)  ·  9 independent actions</text>
+<text x="1320.0" y="653.0" class="sans" font-size="12" font-weight="500" fill="#564ba3" text-anchor="end" xml:space="preserve">learned dynamics and events  ·  fixed integrator, gates and AABB tests</text>
+<path d="M 143.0 586.0 L 143.0 628.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="96.1" y="596.0" width="93.9" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="143.0" y="609.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">p<tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6">, v</tspan><tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6">, size</tspan></text>
+<path d="M 365.0 586.0 L 365.0 628.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="330.9" y="596.0" width="68.2" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="365.0" y="609.6" class="pill-txt" fill="#7467d4" text-anchor="middle">a [9, 2]</text>
+<path d="M 648.0 586.0 L 648.0 628.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="601.1" y="596.0" width="93.9" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="648.0" y="609.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">enemies<tspan dy="2.6" font-size="8.0">0</tspan><tspan dy="-2.6"> [N]</tspan></text>
+<path d="M 931.0 586.0 L 931.0 628.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="855.2" y="596.0" width="151.5" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="931.0" y="609.6" class="pill-txt" fill="#7467d4" text-anchor="middle">global_rate, speed, d</text>
+<path d="M 1144.0 586.0 L 1144.0 628.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1077.9" y="596.0" width="132.3" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1144.0" y="609.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">rects<tspan dy="2.6" font-size="8.0">0..36</tspan><tspan dy="-2.6"> [37, R]</tspan></text>
+<rect x="64.0" y="674.0" width="1220.0" height="114.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="1099.9" y="680.0" width="176.1" height="20.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="1187.9" y="693.7" class="mono" font-size="10.5" font-weight="600" fill="#8c3452" text-anchor="middle">checked before any motion</text>
+<text x="76.0" y="695.0" class="sans" font-size="14.0" font-weight="700" fill="#8c3452" text-anchor="start" xml:space="preserve">Gate · Pre-Move Hit Check  (fixed AABB test)</text>
+<rect x="72.0" y="705.0" width="1204.0" height="26.0" rx="6" fill="#ffffff" stroke="#d998ad" stroke-width="1.0" />
+<rect x="77.0" y="710.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="722.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="123.0" y="722.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">p<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> [2],  size [1],  enemies</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> incl. blasts [N],  lethal rects</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> [R] from the preroll table</tspan></text>
+<rect x="72.0" y="754.0" width="1204.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="77.0" y="759.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="771.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="123.0" y="771.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">hit <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {bool}</text>
+<text x="78.0" y="746.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">on hit:  min_clear ← 0,  record t<tspan dy="2.6" font-size="8.6">hit</tspan><tspan dy="-2.6">,  stop this rollout  → the Tier 2 head charges the hit penalty</tspan></text>
+<path d="M 518.0 788.0 L 518.0 818.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="474.3" y="793.0" width="87.5" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="518.0" y="806.6" class="pill-txt" fill="#24232e" text-anchor="middle">hit = false</text>
+<rect x="64.0" y="818.0" width="908.0" height="158.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="845.5" y="824.0" width="118.5" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="904.8" y="837.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">38 params · ReLU</text>
+<text x="76.0" y="839.0" class="sans" font-size="14.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">PlayerDynamicsNet  ·  axis-shared</text>
+<rect x="72.0" y="849.0" width="892.0" height="26.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="77.0" y="854.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="866.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="123.0" y="866.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">per axis, shared weights:  (p<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> − 64)/64,  v</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6">/3,  a</tspan><tspan dy="2.6" font-size="8.6">axis</tspan><tspan dy="-2.6">        [3] × 2 axes</tspan></text>
+<rect x="78.0" y="886.0" width="160.0" height="36.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="158.0" y="908.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(3 → 6) · 24</text>
+<rect x="243.0" y="886.0" width="46.0" height="36.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="266.0" y="908.0" class="mono" font-size="11.2" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 289.0 904.0 L 307.0 904.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="307.0" y="886.0" width="160.0" height="36.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="387.0" y="908.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(6 → 2) · 14</text>
+<text x="493.0" y="900.0" class="mono" font-size="11.3" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">learns drag, thrust and the [2, 125] wall clamp</text>
+<text x="493.0" y="917.0" class="mono" font-size="11.3" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">the rollout applies no hand-written clamp</text>
+<rect x="72.0" y="942.0" width="892.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="77.0" y="947.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="959.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="123.0" y="959.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">(<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>p, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>v) per axis  →  p<tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6"> [2],  v</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6"> [2]</tspan></text>
+<path d="M 518.0 976.0 L 518.0 1010.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="397.4" y="983.0" width="241.2" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="518.0" y="996.6" class="pill-txt" fill="#24232e" text-anchor="middle" xml:space="preserve">p<tspan dy="2.6" font-size="8.0">t+1</tspan><tspan dy="-2.6"> [2]   (+ carried enemies</tspan><tspan dy="2.6" font-size="8.0">t</tspan><tspan dy="-2.6"> [N])</tspan></text>
+<rect x="64.0" y="1010.0" width="908.0" height="404.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="807.1" y="1016.0" width="156.9" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="885.5" y="1029.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">5,123 trainable params</text>
+<text x="76.0" y="1031.0" class="sans" font-size="14.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Port-Hamiltonian Enemy Dynamics</text>
+<rect x="74.0" y="1042.0" width="360.0" height="364.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="333.1" y="1048.0" width="92.9" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="379.6" y="1061.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">4,737 params</text>
+<text x="86.0" y="1063.0" class="sans" font-size="13" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">PotentialNet  U(q)</text>
+<rect x="82.0" y="1073.0" width="344.0" height="42.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="87.0" y="1078.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="106.0" y="1090.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="133.0" y="1090.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>q = (q<tspan dy="2.6" font-size="8.6">e</tspan><tspan dy="-2.6"> − p</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">) / 64   [N, 2]</tspan></text>
+<text x="133.0" y="1106.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">one_hot(kind)             [N, 5]</text>
+<path d="M 254.0 1115.0 L 254.0 1128.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="86.0" y="1128.0" width="336.0" height="24.0" rx="6.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.30" />
+<text x="254.0" y="1144.0" class="mono" font-size="11.0" font-weight="600" fill="#4a4958" text-anchor="middle" xml:space="preserve">concat → [N, 7]</text>
+<path d="M 214.0 1152.0 L 214.0 1165.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="86.0" y="1165.0" width="259.0" height="26.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="215.5" y="1182.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(7 → 64) · 512</text>
+<rect x="350.0" y="1165.0" width="72.0" height="26.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="386.0" y="1182.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 215.5 1191.0 L 215.5 1208.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="225.5" y="1203.1" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[N, 64]</text>
+<rect x="86.0" y="1208.0" width="259.0" height="26.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="215.5" y="1225.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(64 → 64) · 4,160</text>
+<rect x="350.0" y="1208.0" width="72.0" height="26.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="386.0" y="1225.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 215.5 1234.0 L 215.5 1251.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="225.5" y="1246.1" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[N, 64]</text>
+<rect x="86.0" y="1251.0" width="259.0" height="26.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="215.5" y="1268.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(64 → 1) · 65</text>
+<path d="M 215.5 1277.0 L 215.5 1295.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="225.5" y="1289.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">energy U [N, 1]</text>
+<rect x="86.0" y="1295.0" width="336.0" height="56.0" rx="7.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="254.0" y="1312.0" class="mono" font-size="12" font-weight="700" fill="#994d1d" text-anchor="middle" xml:space="preserve">f = −<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∇</tspan><tspan dy="2.6" font-size="9.1">q</tspan><tspan dy="-2.6"> U(q)</tspan></text>
+<text x="254.0" y="1328.0" class="mono" font-size="10.8" font-weight="500" fill="#994d1d" text-anchor="middle" xml:space="preserve">training: autograd force</text>
+<text x="254.0" y="1343.0" class="mono" font-size="10.8" font-weight="500" fill="#994d1d" text-anchor="middle" xml:space="preserve">rollout: precomputed <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∇</tspan>U table</text>
+<rect x="82.0" y="1372.0" width="344.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="87.0" y="1377.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="106.0" y="1389.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="133.0" y="1389.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">force f = (fx, fy)       [N, 2]</text>
+<rect x="444.0" y="1042.0" width="192.0" height="364.0" rx="10.0" fill="#ffffff" stroke="#e2a57c" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="567.2" y="1048.0" width="60.8" height="20.0" rx="10.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.3" />
+<text x="597.6" y="1061.7" class="mono" font-size="10.5" font-weight="600" fill="#994d1d" text-anchor="middle">1 param</text>
+<text x="456.0" y="1063.0" class="sans" font-size="14.0" font-weight="700" fill="#994d1d" text-anchor="start" xml:space="preserve">Dissipation</text>
+<rect x="452.0" y="1073.0" width="176.0" height="26.0" rx="6" fill="#ffffff" stroke="#e2a57c" stroke-width="1.0" />
+<rect x="457.0" y="1078.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="476.0" y="1090.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="503.0" y="1090.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan>  (learned)  [1]</text>
+<rect x="452.0" y="1372.0" width="176.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="457.0" y="1377.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="476.0" y="1389.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="503.0" y="1389.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan>  [1]</text>
+<text x="458.0" y="1171.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve">one scalar</text>
+<text x="458.0" y="1188.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve"></text>
+<text x="458.0" y="1205.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan> = 0.01017</text>
+<text x="458.0" y="1222.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve">1 − <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan> = 0.98983</text>
+<text x="458.0" y="1239.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve"></text>
+<text x="458.0" y="1256.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve">velocity kept</text>
+<text x="458.0" y="1273.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve">per frame, for</text>
+<text x="458.0" y="1290.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve">enemies and</text>
+<text x="458.0" y="1307.6" class="mono" font-size="11.3" font-weight="500" fill="#994d1d" text-anchor="start" xml:space="preserve">blasts</text>
+<rect x="646.0" y="1042.0" width="316.0" height="364.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="874.0" y="1048.0" width="80.0" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="914.0" y="1061.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">385 params</text>
+<text x="658.0" y="1063.0" class="sans" font-size="13" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">KamikazeRateNet</text>
+<rect x="654.0" y="1073.0" width="300.0" height="58.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="659.0" y="1078.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="678.0" y="1090.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="705.0" y="1090.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">kind = 1 only          [K, 5]</text>
+<text x="705.0" y="1106.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">|dx|/64, |dy|/64, dist/64,</text>
+<text x="705.0" y="1122.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rate/global_rate, 1</text>
+<path d="M 765.5 1131.0 L 765.5 1145.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="658.0" y="1145.0" width="215.0" height="26.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="765.5" y="1162.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(5 → 16) · 96</text>
+<rect x="878.0" y="1145.0" width="72.0" height="26.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="914.0" y="1162.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 765.5 1171.0 L 765.5 1188.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="775.5" y="1183.1" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[K, 16]</text>
+<rect x="658.0" y="1188.0" width="215.0" height="26.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="765.5" y="1205.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(16 → 16) · 272</text>
+<rect x="878.0" y="1188.0" width="72.0" height="26.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="914.0" y="1205.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 765.5 1214.0 L 765.5 1231.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="775.5" y="1226.1" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[K, 16]</text>
+<rect x="658.0" y="1231.0" width="215.0" height="26.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="765.5" y="1248.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(16 → 1) · 17</text>
+<path d="M 765.5 1257.0 L 765.5 1275.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="775.5" y="1269.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan><tspan dy="2.6" font-size="8.2">rel</tspan><tspan dy="-2.6"> [K, 1]</tspan></text>
+<rect x="658.0" y="1275.0" width="292.0" height="62.0" rx="7.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.30" />
+<text x="804.0" y="1293.0" class="mono" font-size="10.9" font-weight="500" fill="#4a4958" text-anchor="middle" xml:space="preserve">rate += global_rate · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan><tspan dy="2.6" font-size="8.3">rel</tspan></text>
+<text x="804.0" y="1310.0" class="mono" font-size="10.9" font-weight="500" fill="#4a4958" text-anchor="middle" xml:space="preserve">slowdown and recovery</text>
+<text x="804.0" y="1327.0" class="mono" font-size="10.9" font-weight="500" fill="#4a4958" text-anchor="middle" xml:space="preserve">force still comes from U</text>
+<rect x="654.0" y="1372.0" width="300.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="659.0" y="1377.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="678.0" y="1389.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="705.0" y="1389.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rate            [N]</text>
+<path d="M 254.0 1414.0 L 254.0 1446.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="219.9" y="1420.0" width="68.2" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="254.0" y="1433.6" class="pill-txt" fill="#24232e" text-anchor="middle">f [N, 2]</text>
+<path d="M 540.0 1414.0 L 540.0 1446.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="515.5" y="1420.0" width="49.0" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="540.0" y="1433.6" class="pill-txt" fill="#24232e" text-anchor="middle"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan> [1]</text>
+<path d="M 812.0 1414.0 L 812.0 1446.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="777.9" y="1420.0" width="68.2" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="812.0" y="1433.6" class="pill-txt" fill="#24232e" text-anchor="middle">rate [N]</text>
+<rect x="64.0" y="1446.0" width="908.0" height="272.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="775.1" y="1452.0" width="188.9" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="869.5" y="1465.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">3,411 params · ReLU · gated</text>
+<text x="76.0" y="1467.0" class="sans" font-size="14.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Semi-Implicit Update  +  ReboundNet</text>
+<rect x="72.0" y="1477.0" width="892.0" height="26.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="77.0" y="1482.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="1494.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="123.0" y="1494.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">q<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6">, v</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> [N, 4],  f [N, 2],  <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan>,  rate [N],  lethal rects</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> [R],  speed,  difficulty</tspan></text>
+<rect x="74.0" y="1512.0" width="400.0" height="162.0" rx="8.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.20" />
+<text x="86.0" y="1533.0" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">v′ = v<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> + f − <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan>·v</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6">        (blasts: no f)</tspan></text>
+<text x="86.0" y="1570.0" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">call ReboundNet only when gated:</text>
+<text x="86.0" y="1588.5" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve"> · each lethal rect the next step overlaps</text>
+<text x="86.0" y="1607.0" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve"> · arena wall: inside body within 4 px</text>
+<text x="86.0" y="1625.5" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">if gate logit &gt; 0:  v′ += (<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vx, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vy)</text>
+<text x="86.0" y="1662.5" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">q<tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6"> = q</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> + rate·v′</tspan></text>
+<rect x="488.0" y="1512.0" width="474.0" height="162.0" rx="8.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.20" />
+<text x="500.0" y="1530.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">v, inside, 4 wall distances, rect flag,</text>
+<text x="500.0" y="1545.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">4 side offsets, moving, progress,</text>
+<text x="500.0" y="1560.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">speed, difficulty one-hot   [18] → <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vx, <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>vy, gate</text>
+<rect x="500.0" y="1568.0" width="377.0" height="24.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="688.5" y="1584.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(18 → 48) · 912</text>
+<rect x="882.0" y="1568.0" width="68.0" height="24.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="916.0" y="1584.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 688.5 1592.0 L 688.5 1603.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="698.5" y="1601.1" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[48]</text>
+<rect x="500.0" y="1603.0" width="377.0" height="24.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="688.5" y="1619.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(48 → 48) · 2,352</text>
+<rect x="882.0" y="1603.0" width="68.0" height="24.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="916.0" y="1619.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 688.5 1627.0 L 688.5 1638.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="698.5" y="1636.1" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[48]</text>
+<rect x="500.0" y="1638.0" width="377.0" height="24.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="688.5" y="1654.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(48 → 3) · 147</text>
+<rect x="882.0" y="1638.0" width="68.0" height="24.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="916.0" y="1654.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">gate&gt;0</text>
+<rect x="72.0" y="1684.0" width="892.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="77.0" y="1689.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="1701.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="123.0" y="1701.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">enemies q<tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">, v</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">  [N, 4]     (post-move, pre-event)</tspan></text>
+<path d="M 518.0 1718.0 L 518.0 1750.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="445.4" y="1724.0" width="145.1" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="518.0" y="1737.6" class="pill-txt" fill="#24232e" text-anchor="middle">moved enemies [N, 4]</text>
+<rect x="64.0" y="1750.0" width="908.0" height="402.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="749.4" y="1756.0" width="214.6" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="856.7" y="1769.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">PairCollisionNet → LifecycleNet</text>
+<text x="76.0" y="1771.0" class="sans" font-size="14.0" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Learned Event Layer</text>
+<rect x="74.0" y="1782.0" width="408.0" height="362.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="381.1" y="1788.0" width="92.9" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="427.6" y="1801.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">1,441 params</text>
+<text x="86.0" y="1803.0" class="sans" font-size="13" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">PairCollisionNet</text>
+<rect x="82.0" y="1813.0" width="392.0" height="74.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="87.0" y="1818.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="106.0" y="1830.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="133.0" y="1830.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">pairs with corner distance ≤ 14 px</text>
+<text x="133.0" y="1846.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">both moving, live, x <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> [1, 128]</text>
+<text x="133.0" y="1862.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">box overlap now and +1 frame (6),</text>
+<text x="133.0" y="1878.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">sizes/4 (2), kinds (2)       [P, 10]</text>
+<path d="M 233.5 1887.0 L 233.5 1905.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="86.0" y="1905.0" width="295.0" height="28.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="233.5" y="1923.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(10 → 32) · 352</text>
+<rect x="386.0" y="1905.0" width="84.0" height="28.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="428.0" y="1923.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 233.5 1933.0 L 233.5 1955.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="243.5" y="1947.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[P, 32]</text>
+<rect x="86.0" y="1955.0" width="295.0" height="28.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="233.5" y="1973.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(32 → 32) · 1,056</text>
+<rect x="386.0" y="1955.0" width="84.0" height="28.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="428.0" y="1973.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 233.5 1983.0 L 233.5 2005.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="243.5" y="1997.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[P, 32]</text>
+<rect x="86.0" y="2005.0" width="295.0" height="28.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="233.5" y="2023.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(32 → 1) · 33</text>
+<rect x="386.0" y="2005.0" width="84.0" height="28.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="428.0" y="2023.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">σ</tspan> &gt; 0.3</text>
+<path d="M 233.5 2033.0 L 233.5 2057.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="243.5" y="2048.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">p<tspan dy="2.6" font-size="8.2">coll</tspan><tspan dy="-2.6"> [P, 1]</tspan></text>
+<rect x="82.0" y="2110.0" width="392.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="87.0" y="2115.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="106.0" y="2127.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="133.0" y="2127.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">pair_c collided flags        [N]</text>
+<path d="M 482.0 2123.0 L 500.0 2123.0 L 500.0 1832.0 L 518.0 1832.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="518.0" y="1782.0" width="444.0" height="362.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="874.0" y="1788.0" width="80.0" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="914.0" y="1801.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">718 params</text>
+<text x="530.0" y="1803.0" class="sans" font-size="13" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">LifecycleNet</text>
+<rect x="526.0" y="1813.0" width="428.0" height="42.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="531.0" y="1818.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="550.0" y="1830.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="577.0" y="1830.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">size/30, growing, dying, delay,</text>
+<text x="577.0" y="1846.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">kind, blast, pair_c, rect_ov     [N, 8]</text>
+<path d="M 701.5 1855.0 L 701.5 1869.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="530.0" y="1869.0" width="343.0" height="24.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="701.5" y="1885.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(8 → 24) · 216</text>
+<rect x="878.0" y="1869.0" width="72.0" height="24.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="914.0" y="1885.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 701.5 1893.0 L 701.5 1907.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="711.5" y="1903.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[N, 24]</text>
+<rect x="530.0" y="1907.0" width="343.0" height="24.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="701.5" y="1923.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(24 → 16) · 400</text>
+<rect x="878.0" y="1907.0" width="72.0" height="24.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="914.0" y="1923.0" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">Tanh</text>
+<path d="M 701.5 1931.0 L 701.5 1945.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="711.5" y="1941.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[N, 16]</text>
+<rect x="530.0" y="1945.0" width="343.0" height="24.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="701.5" y="1961.0" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(16 → 6) · 102</text>
+<path d="M 701.5 1969.0 L 701.5 1983.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="711.5" y="1979.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[N, 6]</text>
+<rect x="530.0" y="1983.0" width="420.0" height="92.0" rx="7.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.20" />
+<text x="540.0" y="2000.0" class="mono" font-size="11.0" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve"><tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">Δ</tspan>size / birth size + 5 logits:</text>
+<text x="540.0" y="2016.0" class="mono" font-size="11.0" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">growing, alive, dying, delay, birth</text>
+<text x="540.0" y="2032.0" class="mono" font-size="11.0" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">learns blast growth and shrink,</text>
+<text x="540.0" y="2048.0" class="mono" font-size="11.0" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">kamikaze → blast, pair-collision</text>
+<text x="540.0" y="2064.0" class="mono" font-size="11.0" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">delay, rect-crush dying</text>
+<text x="532.0" y="2093.0" class="mono" font-size="10.8" font-weight="600" fill="#1f5f69" text-anchor="start" xml:space="preserve">idle adult rows: 16-entry cache</text>
+<rect x="526.0" y="2110.0" width="428.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="531.0" y="2115.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="550.0" y="2127.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="577.0" y="2127.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">enemies<tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6"> [N′] incl. births</tspan></text>
+<path d="M 1144.0 788.0 L 1144.0 818.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1084.3" y="793.0" width="119.5" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1144.0" y="806.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">rects<tspan dy="2.6" font-size="8.0">t</tspan><tspan dy="-2.6">, rects</tspan><tspan dy="2.6" font-size="8.0">t+1</tspan></text>
+<rect x="1004.0" y="818.0" width="280.0" height="1334.0" rx="10.0" fill="#ffffff" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<text x="1016.0" y="839.0" class="sans" font-size="14.0" font-weight="700" fill="#1f5f69" text-anchor="start" xml:space="preserve">Prerolled Rect Frames</text>
+<text x="1016.0" y="857.0" class="sans" font-size="11" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">table lookup · no net call in loop</text>
+<rect x="1012.0" y="870.0" width="264.0" height="58.0" rx="6" fill="#ffffff" stroke="#7bbcc6" stroke-width="1.0" />
+<rect x="1017.0" y="875.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="1036.0" y="887.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="1063.0" y="887.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rects<tspan dy="2.6" font-size="8.6">0..36</tspan><tspan dy="-2.6">     [37, R]</tspan></text>
+<text x="1063.0" y="903.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">x, y, w, h, vx, vy,</text>
+<text x="1063.0" y="919.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">progress, moving, lethal</text>
+<rect x="1014.0" y="1050.0" width="260.0" height="100.0" rx="8.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.20" />
+<text x="1026.0" y="1071.0" class="sans" font-size="12" font-weight="700" fill="#1f5f69" text-anchor="start" xml:space="preserve">Frame t (before motion)</text>
+<text x="1026.0" y="1094.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">lethal rects<tspan dy="2.6" font-size="8.4">t</tspan><tspan dy="-2.6"> feed</tspan></text>
+<text x="1026.0" y="1111.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">the pre-move hit check</text>
+<text x="1026.0" y="1128.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">and the rebound gate</text>
+<rect x="1014.0" y="1510.0" width="260.0" height="118.0" rx="8.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.20" />
+<text x="1026.0" y="1531.0" class="sans" font-size="12" font-weight="700" fill="#1f5f69" text-anchor="start" xml:space="preserve">Rebound features (t)</text>
+<text x="1026.0" y="1554.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">rect geometry, moving</text>
+<text x="1026.0" y="1571.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">flag and progress are</text>
+<text x="1026.0" y="1588.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">ReboundNet inputs</text>
+<rect x="1014.0" y="1802.0" width="260.0" height="132.0" rx="8.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.20" />
+<text x="1026.0" y="1823.0" class="sans" font-size="12" font-weight="700" fill="#1f5f69" text-anchor="start" xml:space="preserve">Frame t+1 (lethality)</text>
+<text x="1026.0" y="1846.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">rect_gap = min gap to</text>
+<text x="1026.0" y="1863.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">lethal rects<tspan dy="2.6" font-size="8.4">t+1</tspan></text>
+<text x="1026.0" y="1880.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">static rect newly lethal:</text>
+<text x="1026.0" y="1897.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">overlapped non-blast</text>
+<text x="1026.0" y="1914.0" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">enemies get rect_ov</text>
+<path d="M 1144.0 928.0 L 1144.0 1050.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 1144.0 1150.0 L 1144.0 1510.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 1144.0 1628.0 L 1144.0 1802.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 1144.0 1934.0 L 1144.0 2086.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 1014.0 1569.0 L 962.0 1569.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<path d="M 1014.0 1876.0 L 962.0 1876.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1012.0" y="2086.0" width="264.0" height="42.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="1017.0" y="2091.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="1036.0" y="2103.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="1063.0" y="2103.0" class="mono" font-size="10.8" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rect_ov [N] → LifecycleNet</text>
+<text x="1063.0" y="2119.0" class="mono" font-size="10.8" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rect_gap [1], rects<tspan dy="2.6" font-size="8.2">t+1</tspan></text>
+<path d="M 518.0 2152.0 L 518.0 2184.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="461.5" y="2158.0" width="113.1" height="20.0" rx="10" fill="#ffffff" stroke="#dfdee8" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="518.0" y="2171.6" class="pill-txt" fill="#24232e" text-anchor="middle" xml:space="preserve">enemies<tspan dy="2.6" font-size="8.0">t+1</tspan><tspan dy="-2.6"> [N′]</tspan></text>
+<path d="M 1144.0 2152.0 L 1144.0 2184.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="1077.9" y="2158.0" width="132.3" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1144.0" y="2171.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">rect_gap, rects<tspan dy="2.6" font-size="8.0">t+1</tspan></text>
+<rect x="64.0" y="2184.0" width="1220.0" height="114.0" rx="10.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="1106.3" y="2190.0" width="169.7" height="20.0" rx="10.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.3" />
+<text x="1191.1" y="2203.7" class="mono" font-size="10.5" font-weight="600" fill="#3b3275" text-anchor="middle">identical for both heads</text>
+<text x="76.0" y="2205.0" class="sans" font-size="14.0" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Per-Frame Rollout Stream  (handed to the selected Tier 2 head)</text>
+<rect x="72.0" y="2215.0" width="1204.0" height="26.0" rx="6" fill="#ffffff" stroke="#776bc6" stroke-width="1.0" />
+<rect x="77.0" y="2220.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="2232.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="123.0" y="2232.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">p<tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">, v</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">,  moved enemies [N],  enemies</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6"> [N′],  rects</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6"> [R],  rect_gap</tspan></text>
+<rect x="72.0" y="2264.0" width="1204.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="77.0" y="2269.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="96.0" y="2281.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="123.0" y="2281.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">t, p, v, gap<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6">, enemies, rects      +      carry (p, v, enemies, clearance) → t+1</tspan></text>
+<text x="78.0" y="2255.9" class="mono" font-size="11.3" font-weight="500" fill="#3b3275" text-anchor="start" xml:space="preserve">gap<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> = min AABB clearance(player,  moved pre-event enemies and blasts,  lethal rects</tspan><tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">)</tspan></text>
+<path d="M 1284.0 2241.0 L 1312.0 2241.0 L 1312.0 731.0 L 1284.0 731.0" class="loop-line" marker-end="url(#arrow-stream)" />
+<g transform="rotate(-90 1312.0 1486.0)">
+<rect x="1239.5" y="1476.0" width="145.1" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1312.0" y="1489.6" class="pill-txt" fill="#7467d4" text-anchor="middle">carry state  t → t+1</text>
+</g>
+<path d="M 454.0 2310.0 L 454.0 2358.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="368.6" y="2328.0" width="170.7" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="454.0" y="2341.6" class="pill-txt" fill="#7467d4" text-anchor="middle">rollout stream (primary)</text>
+<path d="M 1118.0 2310.0 L 1118.0 2358.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1042.2" y="2328.0" width="151.5" height="20.0" rx="10" fill="#ffffff" stroke="#994d1d" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1118.0" y="2341.6" class="pill-txt" fill="#994d1d" text-anchor="middle">same stream (swap-in)</text>
+<text x="786.0" y="2342.0" class="sans" font-size="13" font-weight="700" fill="#6c6b7d" text-anchor="middle" xml:space="preserve">TIER 2 v2  ·  learned cost + spawn layer</text>
+<rect x="24.0" y="2358.0" width="860.0" height="884.0" rx="12" fill="#fbfaff" stroke="#776bc6" stroke-width="2.4" />
+<text x="38.0" y="2383.0" class="sans" font-size="15" font-weight="700" fill="#3b3275" text-anchor="start" xml:space="preserve">Arm B v2  ·  primary head, fully neural</text>
+<rect x="717.8" y="2366.0" width="156.2" height="24.0" rx="12.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="795.9" y="2381.8" class="mono" font-size="11" font-weight="600" fill="#8c3452" text-anchor="middle">14,352 neural params</text>
+<rect x="546.9" y="2366.0" width="162.9" height="24.0" rx="12.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="628.3" y="2381.8" class="mono" font-size="11" font-weight="600" fill="#1f5f69" text-anchor="middle">&quot;spawn&quot; table removed</text>
+<rect x="36.0" y="2400.0" width="836.0" height="146.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="745.5" y="2406.0" width="118.5" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="804.8" y="2419.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">97 params · ReLU</text>
+<text x="48.0" y="2421.0" class="sans" font-size="13.5" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">SpawnDensityNet  ·  every frame, along the trajectory</text>
+<rect x="44.0" y="2431.0" width="820.0" height="26.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="49.0" y="2436.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="68.0" y="2448.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="95.0" y="2448.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">(px − 64)/64,  (py − 64)/64,  min(rect_count/16, 1.5),  difficulty/3     at p<tspan dy="2.6" font-size="8.6">t+1</tspan><tspan dy="-2.6">  [4]</tspan></text>
+<rect x="50.0" y="2470.0" width="168.0" height="30.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="134.0" y="2489.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(4 → 16) · 80</text>
+<rect x="223.0" y="2470.0" width="46.0" height="30.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="246.0" y="2489.0" class="mono" font-size="11.2" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 269.0 2485.0 L 287.0 2485.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="287.0" y="2470.0" width="168.0" height="30.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="371.0" y="2489.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(16 → 1) · 17</text>
+<path d="M 455.0 2485.0 L 473.0 2485.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="473.0" y="2470.0" width="130.0" height="30.0" rx="6.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.30" />
+<text x="538.0" y="2489.0" class="mono" font-size="11.2" font-weight="600" fill="#4a4958" text-anchor="middle" xml:space="preserve">clamp [0, 0.25]</text>
+<rect x="627.0" y="2473.0" width="129.4" height="24.0" rx="12.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="691.7" y="2488.8" class="mono" font-size="11" font-weight="600" fill="#2d6a43" text-anchor="middle">val AUROC 0.9933</text>
+<rect x="44.0" y="2512.0" width="820.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="49.0" y="2517.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="68.0" y="2529.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="95.0" y="2529.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">r<tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> [1]   →   spawn_sum += r</tspan><tspan dy="2.6" font-size="8.6">t</tspan><tspan dy="-2.6"> · (6,110.2 − 51.33·t)</tspan></text>
+<rect x="36.0" y="2558.0" width="836.0" height="494.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="771.1" y="2564.0" width="92.9" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="817.6" y="2577.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">1,757 params</text>
+<text x="48.0" y="2579.0" class="sans" font-size="13.5" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Multi-Tap Lean DeepSetsValueNet  ·  at t <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {12, 24, 36}</text>
+<rect x="44.0" y="2589.0" width="820.0" height="26.0" rx="6" fill="#ffffff" stroke="#86c29a" stroke-width="1.0" />
+<rect x="49.0" y="2594.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="68.0" y="2606.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="95.0" y="2606.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">rollout state s<tspan dy="2.6" font-size="8.6">k</tspan><tspan dy="-2.6"> at tap k;  keep only entities with box gap ≤ entity_radius = 64 px</tspan></text>
+<rect x="48.0" y="2624.0" width="400.0" height="202.0" rx="8.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.20" />
+<rect x="398.4" y="2630.0" width="41.6" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="419.2" y="2643.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">380p</text>
+<text x="60.0" y="2645.0" class="sans" font-size="12.5" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">enemy_enc  (shared per entity)</text>
+<text x="60.0" y="2666.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">dx, dy, vx, vy, gap, size,</text>
+<text x="60.0" y="2681.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">kamikaze, blast, dying, closing   [E, 10]</text>
+<rect x="60.0" y="2690.0" width="307.0" height="25.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="213.5" y="2706.5" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(10 → 16) · 176</text>
+<rect x="372.0" y="2690.0" width="64.0" height="25.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="404.0" y="2706.5" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 213.5 2715.0 L 213.5 2731.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="223.5" y="2726.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[E, 16]</text>
+<rect x="60.0" y="2731.0" width="307.0" height="25.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="213.5" y="2747.5" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(16 → 12) · 204</text>
+<path d="M 213.5 2756.0 L 213.5 2774.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="223.5" y="2768.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[E, 12]</text>
+<rect x="60.0" y="2774.0" width="376.0" height="38.0" rx="6.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.30" />
+<text x="248.0" y="2797.1" class="mono" font-size="11.3" font-weight="600" fill="#1f5f69" text-anchor="middle" xml:space="preserve">max  <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">‖</tspan>  sum / 8      → [24]</text>
+<rect x="460.0" y="2624.0" width="400.0" height="202.0" rx="8.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.20" />
+<rect x="810.4" y="2630.0" width="41.6" height="20.0" rx="10.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.3" />
+<text x="831.2" y="2643.7" class="mono" font-size="10.5" font-weight="600" fill="#2d6a43" text-anchor="middle">224p</text>
+<text x="472.0" y="2645.0" class="sans" font-size="12.5" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">rect_enc  (shared per entity)</text>
+<text x="472.0" y="2666.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">dx, dy, w, h, gap, progress,</text>
+<text x="472.0" y="2681.0" class="mono" font-size="11.0" font-weight="500" fill="#2d6a43" text-anchor="start" xml:space="preserve">lethal, moving, speed             [R′, 9]</text>
+<rect x="472.0" y="2690.0" width="307.0" height="25.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="625.5" y="2706.5" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(9 → 12) · 120</text>
+<rect x="784.0" y="2690.0" width="64.0" height="25.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="816.0" y="2706.5" class="mono" font-size="11.0" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 625.5 2715.0 L 625.5 2731.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="635.5" y="2726.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[R′, 12]</text>
+<rect x="472.0" y="2731.0" width="307.0" height="25.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="625.5" y="2747.5" class="mono" font-size="11.0" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(12 → 8) · 104</text>
+<path d="M 625.5 2756.0 L 625.5 2774.0" class="edge-line" marker-end="url(#arrow)" />
+<text x="635.5" y="2768.6" class="mono" font-size="10.8" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">[R′, 8]</text>
+<rect x="472.0" y="2774.0" width="376.0" height="38.0" rx="6.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.30" />
+<text x="660.0" y="2797.1" class="mono" font-size="11.3" font-weight="600" fill="#1f5f69" text-anchor="middle" xml:space="preserve">max  <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">‖</tspan>  sum / 8      → [16]</text>
+<path d="M 248.0 2826.0 L 248.0 2852.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 660.0 2826.0 L 660.0 2852.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="48.0" y="2852.0" width="812.0" height="34.0" rx="6.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.30" />
+<text x="454.0" y="2873.1" class="mono" font-size="11.3" font-weight="600" fill="#4a4958" text-anchor="middle" xml:space="preserve">concat:  global [6]  (p, v, wall distance, clearance so far)  +  24  +  16   →   [46]</text>
+<path d="M 186.0 2886.0 L 186.0 2904.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="98.0" y="2904.0" width="184.0" height="32.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="190.0" y="2924.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(46 → 24) · 1,128</text>
+<rect x="287.0" y="2904.0" width="46.0" height="32.0" rx="6.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.30" />
+<text x="310.0" y="2924.0" class="mono" font-size="11.2" font-weight="600" fill="#994d1d" text-anchor="middle" xml:space="preserve">ReLU</text>
+<path d="M 333.0 2920.0 L 351.0 2920.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="351.0" y="2904.0" width="172.0" height="32.0" rx="6.0" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.30" />
+<text x="437.0" y="2924.0" class="mono" font-size="11.2" font-weight="600" fill="#2d6a43" text-anchor="middle" xml:space="preserve">Linear(24 → 1) · 25</text>
+<path d="M 523.0 2920.0 L 557.0 2920.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="557.0" y="2904.0" width="190.0" height="32.0" rx="6.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.30" />
+<text x="652.0" y="2924.3" class="mono" font-size="12" font-weight="600" fill="#8c3452" text-anchor="middle" xml:space="preserve">V(s<tspan dy="2.6" font-size="9.1">k</tspan><tspan dy="-2.6">)   [1]</tspan></text>
+<text x="858.0" y="2925.0" class="mono" font-size="11" font-weight="700" fill="#2d6a43" text-anchor="end" xml:space="preserve">head 1,153p</text>
+<path d="M 652.0 2936.0 L 652.0 2950.0 M 179.3 2950.0 L 728.7 2950.0" class="edge-line" />
+<path d="M 179.3 2950.0 L 179.3 2966.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 454.0 2950.0 L 454.0 2966.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 728.7 2950.0 L 728.7 2966.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="48.0" y="2966.0" width="262.7" height="40.0" rx="6.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.30" />
+<text x="179.3" y="2990.3" class="mono" font-size="12" font-weight="600" fill="#3b3275" text-anchor="middle" xml:space="preserve">tap t = 12   ×   w = 0.275</text>
+<rect x="322.7" y="2966.0" width="262.7" height="40.0" rx="6.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.30" />
+<text x="454.0" y="2990.3" class="mono" font-size="12" font-weight="600" fill="#3b3275" text-anchor="middle" xml:space="preserve">tap t = 24   ×   w = 0.378</text>
+<rect x="597.3" y="2966.0" width="262.7" height="40.0" rx="6.0" fill="#f1effa" stroke="#776bc6" stroke-width="1.30" />
+<text x="728.7" y="2990.3" class="mono" font-size="12" font-weight="600" fill="#3b3275" text-anchor="middle" xml:space="preserve">tap t = 36   ×   w = 0.933</text>
+<rect x="44.0" y="3018.0" width="820.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="49.0" y="3023.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="68.0" y="3035.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="95.0" y="3035.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">value_sum = Σ<tspan dy="2.6" font-size="8.6">k</tspan><tspan dy="-2.6"> w</tspan><tspan dy="2.6" font-size="8.6">k</tspan><tspan dy="-2.6"> · V(s</tspan><tspan dy="2.6" font-size="8.6">k</tspan><tspan dy="-2.6">)     (learned tap weights, one shared network)</tspan></text>
+<rect x="36.0" y="3064.0" width="836.0" height="166.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="617.4" y="3070.0" width="246.6" height="20.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="740.7" y="3083.7" class="mono" font-size="10.5" font-weight="600" fill="#8c3452" text-anchor="middle">8 calibrated scalars + 3 tap weights</text>
+<text x="48.0" y="3085.0" class="sans" font-size="13.5" font-weight="700" fill="#8c3452" text-anchor="start" xml:space="preserve">Arm B v2 Rollout Cost</text>
+<text x="50.0" y="3112.0" class="mono" font-size="11.5" font-weight="600" fill="#8c3452" text-anchor="start" xml:space="preserve">cost<tspan dy="2.6" font-size="8.7">B</tspan><tspan dy="-2.6">(a) = <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">𝟙</tspan>[hit] · (6,110.2 − 51.33·t</tspan><tspan dy="2.6" font-size="8.7">hit</tspan><tspan dy="-2.6">)</tspan></text>
+<text x="858.0" y="3112.0" class="mono" font-size="10.5" font-weight="500" fill="#6c6b7d" text-anchor="end" xml:space="preserve">hit_base, hit_frame_slope</text>
+<text x="50.0" y="3131.0" class="mono" font-size="11.5" font-weight="600" fill="#8c3452" text-anchor="start" xml:space="preserve">          + 1.044 · spawn_sum</text>
+<text x="858.0" y="3131.0" class="mono" font-size="10.5" font-weight="500" fill="#6c6b7d" text-anchor="end" xml:space="preserve">spawn_w</text>
+<text x="50.0" y="3150.0" class="mono" font-size="11.5" font-weight="600" fill="#8c3452" text-anchor="start" xml:space="preserve">          + 6.549 · exp(−min_clear / 2.937)</text>
+<text x="858.0" y="3150.0" class="mono" font-size="10.5" font-weight="500" fill="#6c6b7d" text-anchor="end" xml:space="preserve">min_clear_w, min_clear_scale</text>
+<text x="50.0" y="3169.0" class="mono" font-size="11.5" font-weight="600" fill="#8c3452" text-anchor="start" xml:space="preserve">          + 0.825 · value_sum</text>
+<text x="858.0" y="3169.0" class="mono" font-size="10.5" font-weight="500" fill="#6c6b7d" text-anchor="end" xml:space="preserve">value_w</text>
+<text x="50.0" y="3188.0" class="mono" font-size="11.5" font-weight="600" fill="#8c3452" text-anchor="start" xml:space="preserve">          + 0.261 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">𝟙</tspan>[a = Neutral] + 0.0021 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">𝟙</tspan>[a ≠ prev]</text>
+<text x="858.0" y="3188.0" class="mono" font-size="10.5" font-weight="500" fill="#6c6b7d" text-anchor="end" xml:space="preserve">neutral_bias, switch_penalty</text>
+<text x="50.0" y="3212.0" class="mono" font-size="10.8" font-weight="500" fill="#6c6b7d" text-anchor="start" xml:space="preserve">a hit ends the rollout and skips later taps; if no tap ran, V(final state) · w<tspan dy="2.6" font-size="8.2">12</tspan><tspan dy="-2.6"> is used</tspan></text>
+<rect x="900.0" y="2358.0" width="436.0" height="884.0" rx="12" fill="#fffaf6" stroke="#e2a57c" stroke-width="2.0" stroke-dasharray="9 6" />
+<text x="914.0" y="2383.0" class="sans" font-size="15" font-weight="700" fill="#994d1d" text-anchor="start" xml:space="preserve">Arm A v2  ·  swap-in head</text>
+<rect x="1183.2" y="2366.0" width="142.8" height="24.0" rx="12.0" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.3" />
+<text x="1254.6" y="2381.8" class="mono" font-size="11" font-weight="600" fill="#994d1d" text-anchor="middle">12,498p + 25 genes</text>
+<rect x="912.0" y="2400.0" width="412.0" height="76.0" rx="8.0" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.20" />
+<text x="926.0" y="2422.0" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">an alternative to Arm B; the two never stack</text>
+<text x="926.0" y="2441.0" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">reuses the same 12,498p rollout core</text>
+<text x="926.0" y="2460.0" class="mono" font-size="11.3" font-weight="500" fill="#4a4958" text-anchor="start" xml:space="preserve">adds no neural parameters; CMA-ES genes only</text>
+<rect x="912.0" y="2488.0" width="412.0" height="146.0" rx="10.0" fill="#ffffff" stroke="#7bbcc6" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="1229.5" y="2494.0" width="86.5" height="20.0" rx="10.0" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.3" />
+<text x="1272.8" y="2507.7" class="mono" font-size="10.5" font-weight="600" fill="#1f5f69" text-anchor="middle">every frame</text>
+<text x="924.0" y="2509.0" class="sans" font-size="14.0" font-weight="700" fill="#1f5f69" text-anchor="start" xml:space="preserve">Empirical &quot;spawn&quot; table</text>
+<rect x="920.0" y="2519.0" width="396.0" height="26.0" rx="6" fill="#ffffff" stroke="#7bbcc6" stroke-width="1.0" />
+<rect x="925.0" y="2524.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="944.0" y="2536.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="971.0" y="2536.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">p<tspan dy="2.6" font-size="8.4">t+1</tspan><tspan dy="-2.6"> [2], rect_count (t = 0)  [1]</tspan></text>
+<rect x="920.0" y="2600.0" width="396.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="925.0" y="2605.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="944.0" y="2617.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="971.0" y="2617.0" class="mono" font-size="11.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">per-frame spawn cost  [1]</text>
+<text x="926.0" y="2568.1" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">8 zones, radius 10 px, rate by rect count</text>
+<text x="926.0" y="2585.1" class="mono" font-size="11.0" font-weight="500" fill="#1f5f69" text-anchor="start" xml:space="preserve">cost += 1.044 · rate · (6,097.2 − 51.33·t)</text>
+<rect x="912.0" y="2646.0" width="412.0" height="306.0" rx="10.0" fill="#ffffff" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="1229.5" y="2652.0" width="86.5" height="20.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="1272.8" y="2665.7" class="mono" font-size="10.5" font-weight="600" fill="#8c3452" text-anchor="middle">every frame</text>
+<text x="924.0" y="2667.0" class="sans" font-size="14.0" font-weight="700" fill="#8c3452" text-anchor="start" xml:space="preserve">Per-frame utility</text>
+<rect x="920.0" y="2677.0" width="396.0" height="26.0" rx="6" fill="#ffffff" stroke="#d998ad" stroke-width="1.0" />
+<rect x="925.0" y="2682.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="944.0" y="2694.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="971.0" y="2694.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">enemies, blasts, lethal rects, p, v</text>
+<rect x="920.0" y="2918.0" width="396.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="925.0" y="2923.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="944.0" y="2935.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="971.0" y="2935.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">running cost, min_clear = min g</text>
+<text x="926.0" y="2729.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">g = min(enemy_gap / 1.085,</text>
+<text x="926.0" y="2748.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">        blast_gap / 0.814,</text>
+<text x="926.0" y="2767.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">        rect_gap  / 0.967)</text>
+<text x="926.0" y="2786.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 15.31 / (g + 0.846)<tspan dy="-3.4" font-size="8.6">1.804</tspan></text>
+<text x="926.0" y="2805.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.0512 · wall depth (margin 7.32)</text>
+<text x="926.0" y="2824.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.284 · (1 − d/28.5)   per kamikaze</text>
+<text x="926.0" y="2843.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.116 · closing speed · (1 − d/36)</text>
+<text x="926.0" y="2862.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">      per enemy closing within 36 px</text>
+<text x="926.0" y="2881.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve"></text>
+<text x="926.0" y="2900.6" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">crowd_w = 0 and corner_w = 0: inactive</text>
+<rect x="912.0" y="2964.0" width="412.0" height="266.0" rx="10.0" fill="#ffffff" stroke="#d998ad" stroke-width="1.50" filter="url(#card-shadow)" />
+<rect x="1274.4" y="2970.0" width="41.6" height="20.0" rx="10.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.3" />
+<text x="1295.2" y="2983.7" class="mono" font-size="10.5" font-weight="600" fill="#8c3452" text-anchor="middle">once</text>
+<text x="924.0" y="2985.0" class="sans" font-size="14.0" font-weight="700" fill="#8c3452" text-anchor="start" xml:space="preserve">End of rollout + selection</text>
+<rect x="920.0" y="2995.0" width="396.0" height="26.0" rx="6" fill="#ffffff" stroke="#d998ad" stroke-width="1.0" />
+<rect x="925.0" y="3000.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="944.0" y="3012.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="971.0" y="3012.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">p<tspan dy="2.6" font-size="8.6">T</tspan><tspan dy="-2.6">, min_clear, live bodies, a, prev</tspan></text>
+<rect x="920.0" y="3196.0" width="396.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="925.0" y="3201.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="944.0" y="3213.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="971.0" y="3213.0" class="mono" font-size="11.3" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">cost<tspan dy="2.6" font-size="8.6">A</tspan><tspan dy="-2.6">(a)  [1], one per action</tspan></text>
+<text x="926.0" y="3037.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">on hit: + (6,097.2 − 51.33·t<tspan dy="2.6" font-size="8.6">hit</tspan><tspan dy="-2.6">)</tspan></text>
+<text x="926.0" y="3056.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.328 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">‖</tspan>p<tspan dy="2.6" font-size="8.6">T</tspan><tspan dy="-2.6"> − (64, 64)<tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">‖</tspan></tspan><tspan dy="-3.4" font-size="8.6">0.908</tspan></text>
+<text x="926.0" y="3075.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 6.112 · exp(−min_clear / 3.251)</text>
+<text x="926.0" y="3094.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.260 · Σ exp(−d / 28)   non-dying</text>
+<text x="926.0" y="3113.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.261 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">𝟙</tspan>[a = Neutral]</text>
+<text x="926.0" y="3132.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">+ 0.0017 · <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">𝟙</tspan>[a ≠ prev]</text>
+<text x="926.0" y="3151.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">25 genes = 21 base genes + 4 new:</text>
+<text x="926.0" y="3170.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">  closing_w, corner_w,</text>
+<text x="926.0" y="3189.1" class="mono" font-size="11.3" font-weight="500" fill="#8c3452" text-anchor="start" xml:space="preserve">  corner_margin, centroid_w</text>
+<path d="M 454.0 3242.0 L 454.0 3290.0" class="stream-line" marker-end="url(#arrow-stream)" />
+<rect x="416.7" y="3256.0" width="74.6" height="20.0" rx="10" fill="#ffffff" stroke="#7467d4" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="454.0" y="3269.6" class="pill-txt" fill="#7467d4" text-anchor="middle" xml:space="preserve">cost<tspan dy="2.6" font-size="8.0">B</tspan><tspan dy="-2.6"> [9]</tspan></text>
+<path d="M 1118.0 3242.0 L 1118.0 3290.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="1067.9" y="3256.0" width="100.3" height="20.0" rx="10" fill="#ffffff" stroke="#994d1d" stroke-width="1.2" filter="url(#pill-shadow)" />
+<text x="1118.0" y="3269.6" class="pill-txt" fill="#994d1d" text-anchor="middle" xml:space="preserve">or  cost<tspan dy="2.6" font-size="8.0">A</tspan><tspan dy="-2.6"> [9]</tspan></text>
+<rect x="24.0" y="3290.0" width="1312.0" height="92.0" rx="10.0" fill="#ffffff" stroke="#776bc6" stroke-width="1.80" filter="url(#card-shadow)" />
+<text x="40.0" y="3314.0" class="sans" font-size="14.5" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">Action Selection  (argmin over 9 independent rollouts)</text>
+<rect x="40.0" y="3336.0" width="420.0" height="26.0" rx="6" fill="#ffffff" stroke="#776bc6" stroke-width="1.0" />
+<rect x="45.0" y="3341.0" width="38.0" height="16" rx="4" fill="#ffffff" stroke="#24232e" stroke-width="1.2" />
+<text x="64.0" y="3353.0" class="mono" font-size="10.8" font-weight="700" fill="#24232e" text-anchor="middle" xml:space="preserve">IN:</text>
+<text x="91.0" y="3353.0" class="mono" font-size="12.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">cost(a) [9]  from exactly one head</text>
+<path d="M 460.0 3349.0 L 488.0 3349.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="488.0" y="3331.0" width="420.0" height="36.0" rx="6.0" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.30" />
+<text x="698.0" y="3353.5" class="mono" font-size="12.5" font-weight="600" fill="#8c3452" text-anchor="middle" xml:space="preserve">a* = argmin<tspan dy="2.6" font-size="9.5">a</tspan><tspan dy="-2.6"> cost(a)   (a <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> Action::ALL)</tspan></text>
+<path d="M 908.0 3349.0 L 936.0 3349.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="936.0" y="3336.0" width="384.0" height="26.0" rx="6" fill="#ffffff" stroke="#24232e" stroke-width="1.25" />
+<rect x="941.0" y="3341.0" width="38.0" height="16" rx="4" fill="#24232e" stroke="#24232e" stroke-width="1.2" />
+<text x="960.0" y="3353.0" class="mono" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">OUT:</text>
+<text x="987.0" y="3353.0" class="mono" font-size="12.0" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">a* <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">∈</tspan> {0..8}  [1]  → next frame&#x27;s prev</text>
+<rect x="24.0" y="3400.0" width="1312.0" height="238.0" rx="10.0" fill="#ffffff" stroke="#86c29a" stroke-width="1.60" filter="url(#card-shadow)" />
+<text x="40.0" y="3425.0" class="sans" font-size="14.5" font-weight="700" fill="#2d6a43" text-anchor="start" xml:space="preserve">Verified Benchmarks  ·  mean survival frames, higher is better</text>
+<text x="1320.0" y="3425.0" class="sans" font-size="11.8" font-weight="500" fill="#6c6b7d" text-anchor="end" xml:space="preserve">48 games per cell (16 seeds × D1–D3) · patterns on · power-ups off</text>
+<text x="46.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">model</text>
+<text x="242.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">params</text>
+<text x="444.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">val 40k  (cap)</text>
+<text x="596.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">test 6k  (cap)</text>
+<text x="736.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">test 100k  (cap)</text>
+<text x="886.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">test 100k  D1 / D2 / D3</text>
+<text x="1126.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">100k min</text>
+<text x="1222.0" y="3452.0" class="mono" font-size="11" font-weight="700" fill="#6c6b7d" text-anchor="start" xml:space="preserve">ms / frame</text>
+<line x1="40" y1="3462.0" x2="1320" y2="3462.0" stroke="#86c29a" stroke-width="1.2" />
+<rect x="40" y="3468.0" width="1280" height="28" rx="6" fill="#f3faf5" />
+<text x="46.0" y="3487.0" class="mono" font-size="11.5" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">Tier 1.1 baseline</text>
+<text x="242.0" y="3487.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">12,498</text>
+<rect x="438.0" y="3472.0" width="103.2" height="21" rx="5" fill="#cdead6" />
+<text x="444.0" y="3487.0" class="mono" font-size="11.5" font-weight="700" fill="#1f4d30" text-anchor="start" xml:space="preserve">34,055.7 (31)</text>
+<text x="596.0" y="3487.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">5,996.1 (47)</text>
+<rect x="730.0" y="3472.0" width="103.2" height="21" rx="5" fill="#cdead6" />
+<text x="736.0" y="3487.0" class="mono" font-size="11.5" font-weight="700" fill="#1f4d30" text-anchor="start" xml:space="preserve">60,250.8 (12)</text>
+<text x="886.0" y="3487.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">72,310 / 66,508 / 41,934</text>
+<text x="1126.0" y="3487.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">5,813</text>
+<rect x="1216.0" y="3472.0" width="47.1" height="21" rx="5" fill="#cdead6" />
+<text x="1222.0" y="3487.0" class="mono" font-size="11.5" font-weight="700" fill="#1f4d30" text-anchor="start" xml:space="preserve">0.409</text>
+<text x="46.0" y="3517.0" class="mono" font-size="11.5" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">Arm A v2 (swap-in)</text>
+<text x="242.0" y="3517.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">12,498 + 25 genes</text>
+<text x="444.0" y="3517.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">31,074.6 (25)</text>
+<rect x="590.0" y="3502.0" width="96.2" height="21" rx="5" fill="#cdead6" />
+<text x="596.0" y="3517.0" class="mono" font-size="11.5" font-weight="700" fill="#1f4d30" text-anchor="start" xml:space="preserve">6,000.0 (48)</text>
+<text x="736.0" y="3517.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">46,845.6 (2)</text>
+<text x="886.0" y="3517.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">67,564 / 36,434 / 36,539</text>
+<rect x="1120.0" y="3502.0" width="47.1" height="21" rx="5" fill="#cdead6" />
+<text x="1126.0" y="3517.0" class="mono" font-size="11.5" font-weight="700" fill="#1f4d30" text-anchor="start" xml:space="preserve">9,980</text>
+<text x="1222.0" y="3517.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">0.506</text>
+<rect x="40" y="3528.0" width="1280" height="28" rx="6" fill="#f3faf5" />
+<text x="46.0" y="3547.0" class="mono" font-size="11.5" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">Arm B v2 (primary)</text>
+<text x="242.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">14,352 + 11 scalars</text>
+<text x="444.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">31,730.8 (29)</text>
+<text x="596.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">5,823.9 (45)</text>
+<text x="736.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">38,113.1 (5)</text>
+<text x="886.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">50,846 / 32,547 / 30,947</text>
+<text x="1126.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">1,921</text>
+<text x="1222.0" y="3547.0" class="mono" font-size="11.5" font-weight="500" fill="#24232e" text-anchor="start" xml:space="preserve">0.608</text>
+<text x="40.0" y="3580.0" class="mono" font-size="11" font-weight="500" fill="#6c6b7d" text-anchor="start" xml:space="preserve">shaded = best in column  ·  (cap) = games of 48 still alive at the frame limit  ·  ms / frame = mean decision time in the 100k run</text>
+<text x="40.0" y="3598.0" class="mono" font-size="11" font-weight="500" fill="#6c6b7d" text-anchor="start" xml:space="preserve">Tier 1.1 baseline = the same world model with the fixed v1 cost and the empirical spawn table</text>
+<text x="40.0" y="3616.0" class="mono" font-size="11" font-weight="600" fill="#2d6a43" text-anchor="start" xml:space="preserve">12,498 = player 38 + potential 4,737 + kamikaze 385 + rebound 3,411 + pair 1,441 + lifecycle 718 + rect 1,767 + <tspan font-family="IBM Plex Math, IBM Plex Sans" font-weight="400">γ</tspan> 1     ·     14,352 = 12,498 + spawn 97 + DeepSets 1,757</text>
+<rect x="24.0" y="3654.0" width="1312.0" height="54.0" rx="10.0" fill="#ffffff" stroke="#8e8d9e" stroke-width="1.20" />
+<rect x="44.0" y="3672.0" width="18" height="18" rx="5" fill="#f1effa" stroke="#776bc6" stroke-width="1.4" />
+<text x="68.0" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Rollout / taps</text>
+<rect x="175.4" y="3672.0" width="18" height="18" rx="5" fill="#e9f5ed" stroke="#86c29a" stroke-width="1.4" />
+<text x="199.4" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Learned layer</text>
+<rect x="300.2" y="3672.0" width="18" height="18" rx="5" fill="#e6f4f6" stroke="#7bbcc6" stroke-width="1.4" />
+<text x="324.2" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Cache / table</text>
+<rect x="425.0" y="3672.0" width="18" height="18" rx="5" fill="#e8eefc" stroke="#93a9e6" stroke-width="1.4" />
+<text x="449.0" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Tier 3 exact state</text>
+<rect x="582.8" y="3672.0" width="18" height="18" rx="5" fill="#fce8d9" stroke="#e2a57c" stroke-width="1.4" />
+<text x="606.8" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Activation / gradient</text>
+<rect x="760.4" y="3672.0" width="18" height="18" rx="5" fill="#fbe9ef" stroke="#d998ad" stroke-width="1.4" />
+<text x="784.4" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Cost / argmin</text>
+<rect x="885.2" y="3672.0" width="18" height="18" rx="5" fill="#f0eff5" stroke="#b8b7c8" stroke-width="1.4" />
+<text x="909.2" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">Fixed op / rule</text>
+<path d="M 1023.2 3681.0 L 1059.2 3681.0" class="loop-line" marker-end="url(#arrow-stream)" />
+<text x="1067.2" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">state carried</text>
+<rect x="1168.0" y="3672.0" width="24" height="18" rx="4" fill="#fffaf6" stroke="#e2a57c" stroke-width="1.6" stroke-dasharray="5 3" />
+<text x="1200.0" y="3686.0" class="sans" font-size="12" font-weight="400" fill="#24232e" text-anchor="start" xml:space="preserve">swap-in branch</text>
+</svg>
