@@ -1,0 +1,680 @@
+\documentclass[journal]{IEEEtai}
+
+\usepackage[T1]{fontenc}
+\usepackage[colorlinks,urlcolor=blue,linkcolor=blue,citecolor=blue]{hyperref}
+\usepackage{color,array}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+
+\setcounter{page}{1}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\acts}{\mathcal{A}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\begin{document}
+
+\title{Privileged World-Model Planning and Pixel-Input Vision-Language Control: A Specialist and Generalist Study on a Real-Time Dodging Game}
+
+\author{Taylor Turner}
+
+\markboth{IEEE Transactions on Artificial Intelligence}{Turner: Privileged World-Model Planning and Pixel-Input Vision-Language Control}
+
+\maketitle
+
+\begin{abstract}
+Real-time control exposes a basic design choice. A compact specialist can receive exact simulator state and imagine the consequences of each action. A general vision-language model can instead observe only pixels. We study this choice on a recreation of an arcade survival game in which a player avoids homing enemies, explosions, and timed hazard patterns. The specialist is a modular learned world model with 12,498 neural parameters. A receding-horizon planner rolls this model forward thirty-six frames for each of nine actions. On forty-eight held-out games with a six-thousand-frame cap, it reaches a mean survival of 5,996 frames and decides in 0.38 ms on one processor thread. The generalist is Qwen3.5-0.8B, evaluated zero-shot and after low-rank adaptation (LoRA). Reading three rendered frames, it averages 183 frames zero-shot, below random control at 253, and 259 frames after LoRA at 153 ms per decision. An equal-information ablation then gives the generalist the same exact state as text, alone or beside the pixels. Agreement with the teacher rises, with macro-F1 reaching 0.335, but survival falls to 183 frames. A counterfactual intervention shows that the policy echoes the sign of player velocity, a causal confusion that the world-model planner avoids. Offline agreement therefore does not predict closed-loop survival.
+\end{abstract}
+
+\begin{IEEEImpStatement}
+Vision-language models are increasingly considered as general-purpose controllers. Many real-time tasks, however, run on modest hardware and already expose structured state. In one such task, a 12,498-parameter modular world model plans in 0.38 ms per decision on one processor thread. A fine-tuned 0.8-billion-parameter vision-language model needs 153 ms per decision and survives far fewer frames. Giving that model the exact state as well raises its agreement with the teacher but lowers its survival, because it copies player velocity instead of reasoning about hazards. Offline agreement therefore cannot replace closed-loop evaluation of learned controllers. The study states what each system receives, which can help practitioners judge when a privileged specialist is appropriate. The comparison covers one game, so it does not establish superiority for other tasks.
+\end{IEEEImpStatement}
+
+\begin{IEEEkeywords}
+causal confusion, Hamiltonian neural networks, imitation learning, low-rank adaptation, model predictive control, real-time decision making, vision-language models, world models
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{R}{eal-time} control systems must choose an action before the world changes again. Two design paradigms are available for such tasks. A \emph{specialist} reads a structured state, predicts how that state will evolve, and searches over actions. World models of this kind give a controller an internal simulator that it can query \cite{ha2018world}. A \emph{generalist} reads raw observations and maps them to actions with a large pretrained network. Vision-language models have been adapted to robotic control in this manner \cite{brohan2023rt2}. The two paradigms differ in input, inductive bias, parameter budget, and training data. A fair comparison must state these differences openly.
+
+We study the comparison on a deterministic recreation of the PICO-8 arcade game \emph{Dodge} \cite{artridge_dodge}. The player must survive among homing enemies, explosions, and timed rectangular hazard patterns. The task is small enough for exact analysis. It is also demanding, because a single contact ends the game and enemy density rises over time.
+
+Our specialist is a modular learned world model coupled to a short-horizon planner. A port-Hamiltonian network \cite{greydanus2019hnn,desai2021phnn} describes smooth enemy motion. Dedicated small networks describe each discrete or nonsmooth process. No fitted transition constant or lookup law remains in the learned dynamics. Our generalist is the open-weight model Qwen3.5-0.8B \cite{qwen35card}, evaluated on rendered frames both without fine-tuning and with low-rank adaptation (LoRA) \cite{hu2022lora}.
+
+In brief, the privileged specialist survives almost every held-out game, whereas the pixel-input model, even after adaptation, survives only a few hundred frames and decides orders of magnitude more slowly. Supplying the generalist with the same exact state as text raises its agreement with the teacher yet lowers its survival, and a counterfactual intervention traces this inversion to a velocity shortcut. The contributions of this paper are as follows.
+\begin{enumerate}
+\item We present a 12,498-parameter learned world model whose modules follow the physical structure of the game. We report the parameter count and verification accuracy of each module.
+\item We compare three ways to score imagined rollouts: fixed clearance costs, an evolved parametric utility, and a fully neural spawn and value model.
+\item We report held-out survival against an exact-simulator planner and random control, at both a short cap and a long endurance cap. We report negative transfer where it occurs.
+\item We evaluate a pixel-input vision-language generalist, zero-shot and after two-stage LoRA adaptation. The evaluation uses paired offline samples, the same held-out games, and single-stream decision latency measured on one host.
+\item We run an equal-information ablation that gives the generalist the same Tier~3 state as text, with and without pixels. Offline agreement rises while closed-loop survival falls. A counterfactual intervention on player velocity identifies causal confusion as the cause.
+\end{enumerate}
+
+\section{Related Work}
+\subsection{Structured Dynamics Learning}
+Hamiltonian neural networks learn a scalar energy and derive motion from its gradients \cite{greydanus2019hnn}. This structure biases the model toward physically consistent force fields. Port-Hamiltonian extensions add dissipation and external forcing \cite{desai2021phnn}. Dodge enemies feel an attraction toward the player together with velocity damping. This behavior matches a dissipative Hamiltonian form well.
+
+\subsection{Sets, Search, and Imitation}
+Deep Sets provide a permutation-invariant function class for unordered collections \cite{zaheer2017deepsets}. We use it because the number and order of nearby hazards vary. The covariance matrix adaptation evolution strategy (CMA-ES) optimizes continuous parameters without gradients \cite{hansen2016cma}. Dataset aggregation (DAgger) addresses the distribution shift of imitation learning \cite{ross2011dagger}. Behavioral cloning can also latch onto input features that correlate with the expert's action without causing it. This failure, called causal confusion, means that additional input information can lower performance \cite{dehaan2019causal}.
+
+\subsection{Adaptation of Large Models}
+LoRA freezes pretrained weights and trains low-rank updates \cite{hu2022lora}. It therefore offers a low-cost route to specialize a general vision-language model.
+
+\section{Problem Formulation and the Input Boundary}
+\subsection{Dodge Dynamics}
+The playfield is a square of $128\times128$ pixels that runs at 60 frames per second. At every frame the agent selects one action $a_t\in\acts$, where $\acts$ contains neutral and eight movement directions, so $|\acts|=9$. The player moves with thrust and drag and is confined by walls. Enemies are attracted toward the player and damped. One enemy kind is a \emph{kamikaze} that converts into an expanding blast. Enemy pairs can collide, enemies can rebound from walls and pattern rectangles, and rectangular patterns warn before they become lethal. The game speed rises as a game progresses. Three difficulty levels (D1, D2, and D3) are used. All experiments enable hazard patterns and disable power-ups.
+
+The objective is to maximize the number of frames survived. An episode ends at the first player contact with a lethal object or at a fixed frame cap.
+
+\subsection{Three Tiers and the Tier 3 Input Boundary}
+We organize the specialist into three tiers. \emph{Tier~1} is the learned world model, which predicts the next state. \emph{Tier~2} scores imagined rollouts and estimates the risk of future enemy births. \emph{Tier~3} is perception, the step that obtains the current state. In this study Tier~3 is \emph{not learned}. The specialist reads the exact current positions, sizes, velocities, and kinds of all objects, the pattern rectangle state, and the game speed and difficulty.
+
+This boundary defines the comparison. It is a system-level contrast between two paradigms, and it is not an equal-information contest. The generalist must infer object identity and motion from three rendered frames. The specialist receives these quantities directly. Section~\ref{sec:modality} adds equal-information variants of the generalist that receive the same Tier~3 state as serialized text. Table~\ref{tab:inputs} summarizes what each system receives.
+
+\begin{table*}
+\caption{Information and Mechanism Available to Each Compared System}
+\label{tab:inputs}
+\centering
+\tablefont
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}L{0.15\textwidth}L{0.24\textwidth}L{0.24\textwidth}L{0.25\textwidth}@{}}
+\hline
+Property & Learned specialist & Vision-language generalist & Exact Lookahead (reference) \\
+\hline
+Observation & Exact current object state (Tier~3) & Three $128\times128$ RGB frames at $t-4$, $t-2$, and $t$ (ablations add Tier~3 state as text, or use it alone) & Complete simulator state \\
+Dynamics & Learned neural modules plus fixed geometric bookkeeping & No explicit dynamics model & Clone of the exact engine \\
+Decision rule & Argmin of nine imagined rollout costs & Argmax of nine action logits from one forward pass & Argmin of nine exact rollout costs \\
+Training signal & Recorded transitions, and rollout scores for Tier~2 & None (zero-shot), or Exact Lookahead actions (LoRA) & None \\
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Receding-Horizon Decision Rule}
+Let $s_t$ denote the privileged state and let $F_\theta$ denote the learned transition model. For each action $a\in\acts$, the specialist holds $a$ constant and iterates
+\begin{equation}
+\hat{s}_{t+k+1}=F_\theta(\hat{s}_{t+k},a),\qquad k=0,\dots,H-1,
+\end{equation}
+with $\hat{s}_t=s_t$ and horizon $H=36$ frames. It then executes
+\begin{equation}
+a_t^{\star}=\argmin_{a\in\acts} J\bigl(\hat{s}_{t+1:t+H}(a),a\bigr),
+\label{eq:argmin}
+\end{equation}
+where $J$ is a rollout cost from Tier~2. The planner decides again at every frame.
+
+\section{Specialist Architecture}
+\begin{figure*}
+\centerline{\includegraphics[width=\textwidth]{figures/arch_specialist_hnn_overview.pdf}}
+\caption{High-level architecture of the specialist. Tier~3 supplies exact current state and is not learned. Tier~1 is the learned world model, with rectangle futures computed once per decision and a 36-frame rollout for each of nine actions. Tier~2 scores each rollout with one of three heads. Badges give neural parameter counts. Evolved genes and calibrated scalars are counted separately.}
+\label{fig:overview}
+\end{figure*}
+
+Fig.~\ref{fig:overview} shows the system. Each decision begins with the privileged state. The rectangle network first predicts all rectangle frames for the horizon. Rectangle motion does not depend on the player action, so the nine rollouts share these frames. Each imagined frame then proceeds in the engine order. The planner checks for a hit, moves the player, accumulates spawn risk, advances the enemies, resolves pair collisions, and updates rectangle and lifecycle state.
+
+The world model is deliberately modular. Smooth forces, switching events, and bookkeeping have different mathematical character, so each receives its own network and training loss. Table~\ref{tab:modules} lists the modules. The total is $4{,}738+38+385+1{,}441+3{,}411+718+1{,}767=12{,}498$ neural parameters. The planner retains fixed geometric operations, namely box overlap tests, candidate-pair gating, derived rectangle bookkeeping (growth trend, oscillation, and lethal age), and blast re-centering. These operations contain no fitted transition constant.
+
+\begin{table*}
+\caption{Learned World-Model Modules, Parameter Counts, and Verification Results}
+\label{tab:modules}
+\centering
+\tablefont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{0.17\textwidth}L{0.25\textwidth}L{0.15\textwidth}rL{0.28\textwidth}@{}}
+\hline
+Module & Role & Layer widths & Params & Validation result \\
+\hline
+Port-Hamiltonian network & Smooth enemy force and damping & 7--64--64--1, plus $\Gamma$ & 4,738 & Velocity RMSE 0.001508 px/frame; 30-frame error 0.326 px \\
+Player dynamics & Thrust, drag, wall limits & 3--6--2, shared per axis & 38 & RMSE $4.83\times10^{-6}$; 36-frame mean error 0.000660 px \\
+Kamikaze clock & Change of kamikaze motion rate & 5--16--16--1 & 385 & MAE 0.00152; RMSE 0.00257 \\
+Pair collision & Collision occurrence & 10--32--32--1 & 1,441 & Held-out pair accuracy 0.980 \\
+Rebound & Bounce gate and velocity change & 18--48--48--3 & 3,411 & Velocity RMSE 0.05208; bounce accuracy 0.99399 \\
+Blast lifecycle & Size change and state flags & 8--24--16--6 & 718 & Size-change RMSE 0.01796; lowest flag accuracy 0.99973 \\
+Rectangle dynamics & Pattern motion and lethality & 14--32--32--7 & 1,767 & RMSE 0.00585; lowest flag accuracy 0.99934 \\
+\hline
+Total & Tier~1 world model & & 12,498 & \\
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Port-Hamiltonian Continuous Dynamics}
+\subsubsection{Motivation}
+Most enemy motion is smooth. A force that depends on the relative position pulls each enemy toward the player, and a damping term removes momentum. A generic regressor could fit this map, but it would not separate the conservative force from the dissipation.
+
+\subsubsection{Formulation}
+For an enemy at position $\mathbf{q}_e$ with momentum $\mathbf{p}$ and kind $\kappa$, we define
+\begin{equation}
+H(\mathbf{q}_e,\mathbf{p})=\tfrac{1}{2}\lVert\mathbf{p}\rVert^{2}+U_\theta(\mathbf{q}_e-\mathbf{q}_p,\kappa),
+\end{equation}
+where $\mathbf{q}_p$ is the player position. The discrete update is
+\begin{align}
+\mathbf{p}_{t+1}&=\mathbf{p}_t-\nabla_{\mathbf{q}_e}U_\theta-\Gamma\,\mathbf{p}_t,\\
+\mathbf{q}_{t+1}&=\mathbf{q}_t+\rho_t\,\mathbf{p}_{t+1},
+\end{align}
+where $\rho_t$ is the motion rate of the enemy and $\Gamma=\mathrm{softplus}(\gamma)\ge0$. The semi-implicit order updates momentum before position.
+
+\subsubsection{Inductive Bias and Symmetry}
+The potential depends only on the relative offset, so the force is translation invariant. It derives from a scalar, so the learned force is a gradient field. Softplus keeps the dissipation nonnegative. The game physics is symmetric under the dihedral group $D_4$ of square rotations and reflections. During training, we apply a random exact $D_4$ signed permutation to each sample, to both offset and momentum change. The network is a plain multilayer perceptron, so this symmetry is encouraged by data and not enforced by the architecture.
+
+\subsubsection{Parameters and Training}
+$U_\theta$ takes the offset divided by 64 and a five-way kind code. Two hidden layers of 64 tanh units lead to one output, for 4,737 parameters. The damping parameter gives a total of 4,738. We fit the momentum change on free-flight transitions, defined by $\max\lvert\Delta\mathbf{p}\rvert<0.05$, which excludes contact impulses. The loss is a Huber loss with threshold $\delta=1$,
+\begin{equation}
+\mathcal{L}_H=\mathbb{E}\,\mathrm{Huber}_{\delta}\bigl(100(\Delta\hat{\mathbf{p}}-\Delta\mathbf{p})\bigr).
+\end{equation}
+We use AdamW \cite{loshchilov2019adamw} with learning rate $3\times10^{-3}$, batch size 2048, and at most 40 epochs. A three-epoch warmup precedes cosine decay, and early stopping uses a patience of 10. Weight decay of $10^{-4}$ applies to the potential only. The dissipation is not penalized, so decay cannot bias the physical damping toward zero. At inference, the force is tabulated over $\pm132$ px at 0.5 px spacing and interpolated bilinearly.
+
+\subsubsection{Verification}
+Training used 439,573 free-flight transitions, and validation used separately seeded games. The learned $\Gamma=0.010173$ gives a retention factor $1-\Gamma=0.98983$. The engine constant is $64880/65536=0.98999$. Fig.~\ref{fig:hnn} shows convergence, ablations, and data scaling. A constant-velocity coast baseline has a velocity RMSE of 0.00999 px/frame and a 30-frame position error of 5.667 px, compared with 0.001508 px/frame and 0.326 px for the full model. The 30-frame error falls from 1.485 px with 10\% of the data (43,957 transitions) to 0.694 px with 25\%, 0.374 px with 50\%, and 0.326 px with all data. The three training variants in Fig.~\ref{fig:hnn} differ little. Their 30-frame errors are 0.340 px without augmentation, 0.325 px with $D_4$ augmentation, and 0.326 px with the full recipe. We therefore claim no large accuracy gain from augmentation in this data regime.
+
+\begin{figure*}
+\centerline{\includegraphics[width=0.90\textwidth]{figures/hnn_training_curves.png}}
+\centerline{\includegraphics[width=0.90\textwidth]{figures/hnn_ablation.png}}
+\caption{Port-Hamiltonian network verification. Top: training and validation loss, and validation velocity error against a coast baseline. Bottom: ablation of the training recipe, and scaling of one-step and 30-frame error with the fraction of training data.}
+\label{fig:hnn}
+\end{figure*}
+
+\subsection{Player Dynamics}
+\subsubsection{Motivation} The planner must predict the effect of its own action, including drag and wall limits.
+
+\subsubsection{Formulation} A single network acts independently on each axis $i\in\{x,y\}$,
+\begin{equation}
+(\Delta q_i,\Delta v_i)=f_P\!\left(\frac{q_i-64}{64},\frac{v_i}{3},a_i\right),
+\end{equation}
+where $a_i\in\{-1,0,1\}$ is the action component.
+
+\subsubsection{Inductive Bias} Weight sharing makes the model exactly symmetric under exchange of the two axes. The rectified-linear form can express an affine drag law and two wall hinges.
+
+\subsubsection{Parameters and Training} The 3--6--2 network has 38 parameters. We obtain the affine part by iteratively reweighted and ordinary least squares, fold in two wall hinges, and polish with 100 Adam steps in double precision.
+
+\subsubsection{Verification} Validation RMSE is $4.83\times10^{-6}$. Over 36-frame rollouts the mean position error is 0.000660 px and the maximum is 0.00584 px.
+
+\subsection{Kamikaze Clock}
+\subsubsection{Motivation} Kamikaze enemies change their own motion rate as a function of proximity. This clock determines when they arrive.
+
+\subsubsection{Formulation} With $\mathbf{d}=\mathbf{q}_e-\mathbf{q}_p$ and global rate $\rho_g$,
+\begin{equation}
+\frac{\Delta\rho}{\rho_g}=f_K\!\left(\frac{\lvert d_x\rvert}{64},\frac{\lvert d_y\rvert}{64},\frac{\lVert\mathbf{d}\rVert}{64},\frac{\rho}{\rho_g},1\right).
+\end{equation}
+
+\subsubsection{Inductive Bias} Absolute offsets give invariance to axis reflections. Division by the global rate removes dependence on overall game speed from the target.
+
+\subsubsection{Parameters and Training} The 5--16--16--1 tanh network has 385 parameters. It uses a smooth $L_1$ loss with $\beta=0.002$, stratified sampling, and 120 epochs, on 73,986 rows.
+
+\subsubsection{Verification} Validation MAE is 0.00152 and RMSE is 0.00257, in units of the normalized rate change.
+
+\subsection{Pair Collision}
+\subsubsection{Motivation} Collisions between enemies change which hazards survive. Their trigger is discontinuous and does not belong in a smooth potential.
+
+\subsubsection{Formulation} Pairs closer than 14.0 px, with both bodies inside the field, are candidates. A classifier returns a logit $z=f_C(\mathbf{x}_{ij})$, and a collision is declared when $\sigma(z)>0.3$. The ten features contain the two axis overlaps and their minimum, both now and one frame ahead, the two sizes, and the two kinds.
+
+\subsubsection{Inductive Bias} Overlap features are translation invariant and express contact geometry directly. The distance gate limits the pair computation to plausible contacts.
+
+\subsubsection{Parameters and Training} The 10--32--32--1 tanh network has 1,441 parameters. It trains with binary cross entropy, AdamW (learning rate $3\times10^{-3}$, weight decay $10^{-4}$), batch size 512, at most 60 epochs, and patience 12. The event data hold 23,476 close pairs from 88,404 frames of training seeds 30001--30012.
+
+\subsubsection{Verification} Accuracy on a held-out random split of pairs is 0.980.
+
+\subsection{Rebound}
+\subsubsection{Motivation} Wall and rectangle rebounds produce abrupt velocity changes that depend on geometry, speed, and difficulty.
+
+\subsubsection{Formulation} The network maps 18 features to a velocity correction and a gate,
+\begin{align}
+(\Delta v_x,\Delta v_y,g)&=f_R(\mathbf{x}),\\
+\mathbf{v}&\leftarrow\mathbf{v}+\mathbb{1}[g>0]\,(\Delta v_x,\Delta v_y).
+\end{align}
+The features include velocity, containment status, wall distances, rectangle side distances and motion, game speed, rectangle progress, and difficulty.
+
+\subsubsection{Inductive Bias} The explicit gate separates the decision that a bounce occurs from its magnitude. Training adds the $x$--$y$ transposed copy of samples to encode axis exchange.
+
+\subsubsection{Parameters and Training} The 18--48--48--3 rectified-linear network has 3,411 parameters. The loss combines binary cross entropy on the gate with squared velocity error, weighted 5.0 on bounce samples and 0.05 on other samples. Training uses 11 sampling strata, 240 epochs, and 103,411 rows.
+
+\subsubsection{Verification} Validation RMSE is 0.05208 px/frame, bounce classification accuracy is 0.99399, and RMSE near walls without a bounce is 0.01416.
+
+\subsection{Blast Lifecycle}
+\subsubsection{Motivation} Blasts grow, shrink, and disappear. Their size sets the lethal region.
+
+\subsubsection{Formulation} From size, growth and death flags, delay, kind, blast status, pair-collision status, and lethal-rectangle overlap, the network predicts a size change and five state logits.
+
+\subsubsection{Inductive Bias} Inputs contain no absolute position, so lifecycle behavior cannot depend on location except through the explicit contact flags.
+
+\subsubsection{Parameters and Training} The 8--24--16--6 tanh network has 718 parameters and trains for 140 epochs on 44,695 rows.
+
+\subsubsection{Verification} Validation size-change RMSE is 0.01796. The lowest accuracy among the state flags is 0.99973.
+
+\subsection{Hazard Rectangle Dynamics}
+\subsubsection{Motivation} Pattern rectangles warn, grow, move, and become lethal. They constrain safe space more strongly than single enemies.
+
+\subsubsection{Formulation} Fourteen features describe geometry, velocity, size rates, warning progress, trend, motion flag, lethal age, and oscillation flags. The network predicts four velocity and size-rate changes, a progress change, a lethal logit, and an acceleration gate.
+
+\subsubsection{Inductive Bias} The gated residual form makes unchanged motion the easy default. Accelerations apply only when the gate is positive.
+
+\subsubsection{Parameters and Training} The 14--32--32--7 rectified-linear network has 1,767 parameters. The multitask loss weights positive gate samples by 5, negative samples by 0.1, and an ungated term by 20. Training uses eight strata, 180 epochs, and 627,472 rows.
+
+\subsubsection{Verification} Validation RMSE is 0.00585 and the lowest flag accuracy is 0.99934. Across four coasting test trajectories of 36 frames, the maximum position drift is $9.95\times10^{-14}$ px.
+
+\subsection{World-Model Training Principles}
+All event modules learn from engine-recorded transitions. The five modules for player, kamikaze, rebound, lifecycle, and rectangle behavior train on seeds 30001--30010 and validate on seeds 30011--30012. Rare switching events would vanish under uniform sampling, so we use stratified sampling and gated multitask losses. Each module is checked in isolation and then within complete rollouts (Section~\ref{sec:fidelity}).
+
+\section{Learned Rollout Scoring and Spawn Risk}
+Tier~1 predicts what happens to existing objects. It cannot predict which new enemies will appear, and it covers only 36 frames. Tier~2 addresses both limits. We evaluate three scoring heads on the same Tier~1 model.
+
+\subsection{Default Clearance Scoring}
+The default cost accumulates over predicted frames $k$. A predicted hit adds $c_h(k)=5000-50k$ and terminates that rollout. Each surviving frame adds
+\begin{equation}
+\ell_k=\frac{12}{(g_k+1)^2}+0.05\,w_k+\hat{\lambda}(\mathbf{q}_k,c)\,c_h(k),
+\end{equation}
+where $g_k$ is the smallest box gap to a hazard in pixels, $w_k$ is the penetration into an 8 px wall margin, and $\hat{\lambda}$ is the estimated birth rate near the predicted player position, given context $c$. The terminal cost is $0.3\lVert\mathbf{q}_H-(64,64)\rVert+8\exp(-g_{\min}/3)$, where $g_{\min}$ is the smallest gap on the path. The neutral action receives an additional 0.25. In this head, $\hat{\lambda}$ comes from an empirical spawn table.
+
+\subsection{Arm A: Evolved Parametric Utility}
+\subsubsection{Motivation} The default weights are set by hand. Arm~A asks whether evolution can improve survival within an interpretable cost family.
+
+\subsubsection{Formulation} The utility keeps the hit and spawn terms and generalizes the clearance cost. It uses a gap term $w_g/(\tilde g+\epsilon)^{p}$ with separate scales for enemy, rectangle, and blast gaps. It adds wall and corner terms, a kamikaze proximity term, a crowding term, a closing-speed term, a goal-distance power term, a hazard density term, a path clearance term, and neutral and action-switch biases.
+
+\subsubsection{Parameters and Training} There are 25 scalar genes and no added neural parameters. We search the unit hypercube $[0,1]^{25}$ with a trust-region CMA-ES \cite{hansen2016cma} and initial step size 0.07. Five generations use horizons of 30,000, 30,000, 40,000, 40,000, and 40,000 frames. Each generation evaluates nine games balanced over D1--D3, drawn from training seeds 30013--30064. Fitness is measured relative to the default cost. It adds the mean survival, 0.35 times the minimum, 0.25 times the lowest per-difficulty mean, and 1500 times the fraction of capped games.
+
+\subsubsection{Verification} Candidates were selected on 24 further training-split games (seeds 30065--30072, 40,000-frame cap). The selected utility averaged 34,056.8 frames with a minimum of 9,479, compared with 32,707.1 for the default. Table~\ref{tab:genes} lists selected genes.
+
+\begin{table}
+\caption{Selected Arm~A Utility Genes (Default and Evolved)}
+\label{tab:genes}
+\centering
+\tablefont
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrr@{\hskip 12pt}lrr@{}}
+\hline
+Gene & Def. & Evol. & Gene & Def. & Evol. \\
+\hline
+Hit base & 5000 & 6097.2 & Goal weight & 0.30 & 0.328 \\
+Hit slope & 50 & 51.33 & Goal power & 1.0 & 0.908 \\
+Gap weight $w_g$ & 12 & 15.31 & Clear. weight & 8.0 & 6.11 \\
+Gap offset $\epsilon$ & 1.0 & 0.846 & Clear. scale & 3.0 & 3.25 \\
+Gap power $p$ & 2.0 & 1.804 & Spawn weight & 1.0 & 1.044 \\
+Blast scale & 1.0 & 0.814 & Kamikaze wt. & 0 & 0.284 \\
+Wall weight & 0.05 & 0.0512 & Closing wt. & 0 & 0.116 \\
+Neutral bias & 0.25 & 0.261 & Density wt. & 0 & 0.260 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Arm B: Neural Spawn Density and Set Value}
+Arm~B replaces both the spawn table and the hand-built per-frame clearance terms with neural estimates.
+
+\subsubsection{Spawn Density Network}
+Enemy births are rare, so direct rate regression is poorly conditioned. We first train a teacher classifier to distinguish jittered birth locations from reference locations. Jitter is uniform in a disk of radius 10 px with 32 copies per birth. The classifier output $r(\mathbf{q},c)=\exp z(\mathbf{q},c)$ estimates a density ratio, which gives the calibrated rate
+\begin{equation}
+\lambda(\mathbf{q},c)=\kappa\,r(\mathbf{q},c),
+\end{equation}
+where $\kappa$ follows from the class counts, the disk area, and the field area. A student 4--16--1 rectified-linear network with 97 parameters then fits $\lambda$ by squared error. Its inputs are position, rectangle count, and difficulty. Its output is clamped to $[0,0.25]$. Validation area under the receiver operating curve is 0.9933, compared with 0.9985 for the teacher. The student predicts a zero rate in the interior and positive rates at all four edges, which matches edge spawning.
+
+\subsubsection{Permutation-Invariant Value Network}
+At rollout frames $k_j\in\{12,24,36\}$, entities within 64 px form an enemy set $E_j$ and a rectangle set $R_j$. Following Deep Sets \cite{zaheer2017deepsets}, we compute
+\begin{align}
+\mathbf{z}_E&=\Bigl[\max_{e\in E}\phi(e),\ \tfrac18\sum\nolimits_{e\in E}\phi(e)\Bigr],\\
+\mathbf{z}_R&=\Bigl[\max_{r\in R}\chi(r),\ \tfrac18\sum\nolimits_{r\in R}\chi(r)\Bigr],\\
+V_\psi&=h\bigl(\mathbf{g},\mathbf{z}_E,\mathbf{z}_R\bigr).
+\end{align}
+The global vector $\mathbf{g}$ holds player position, velocity, wall distance, and path clearance. Ten enemy features hold relative position, velocity, gap, size, three state flags, and closing speed. Nine rectangle features hold relative center, extent, gap, progress, lethality, motion, and speed. Encoders $\phi$ (10--16--12, 380 parameters) and $\chi$ (9--12--8, 224 parameters) feed a head $h$ (46--24--1, 1,153 parameters), for 1,757 parameters. Max and scaled-sum pooling make $V_\psi$ independent of entity order and able to represent both the worst threat and total crowding.
+
+\subsubsection{Neural Rollout Cost}
+With first predicted hit frame $k^{\star}$, the cost is
+\begin{align}
+J_B={}&\mathbb{1}_{\mathrm{hit}}(c_b-c_s k^{\star})+w_s\sum_{k}\lambda(\mathbf{q}_k,c)(c_b-c_s k)\nonumber\\
+&+w_c\,e^{-g_{\min}/\tau}+w_v\sum_{j}\omega_j V_\psi(k_j)\nonumber\\
+&+b_0\mathbb{1}[a=\mathrm{neutral}]+b_1\mathbb{1}[a\neq a_{t-1}].
+\label{eq:jb}
+\end{align}
+The calibrated values are $c_b=6110.15$, $c_s=51.33$, $w_s=1.044$, $w_c=6.55$, $\tau=2.94$, $w_v=0.825$, $b_0=0.261$, $b_1=0.0021$, and tap weights $\boldsymbol{\omega}=(0.275,0.378,0.933)$. These eight scalars and three tap weights are not counted as neural parameters. The neural total is $12{,}498+97+1{,}757=14{,}352$.
+
+\subsubsection{Training}
+The value network first clones the action costs of the Arm~A planner. The loss is action cross entropy, plus 0.5 times a Kullback--Leibler term (teacher temperature 8, student temperature 2.5), plus 0.25 times a Huber term on relative costs ($\delta=10$), plus a small penalty on value magnitude. We use AdamW with learning rate $3\times10^{-3}$ for 60 epochs. Dataset aggregation \cite{ross2011dagger} and self-play refinement were evaluated as additional stages against a survival criterion on training-split seeds 30037--30042, and neither replaced the behavior-cloned network. An evolution strategy then calibrated the scalars in \eqref{eq:jb} on the same seeds.
+
+\subsubsection{Verification}
+The cloning set holds 13,392 training states and 2,676 validation states. Validation agreement with the teacher is 0.8438 for the first choice and 0.9578 within the first two. The mean rank correlation of action costs is 0.9730. Agreement with a teacher does not guarantee survival, so Section~\ref{sec:results} reports gameplay separately.
+
+\section{Generalist Vision-Language Controller}
+\label{sec:generalist}
+This section defines the pixel-input generalist, its adaptation, and its training data.
+
+\subsection{Model and Conditions}
+The base model is Qwen3.5-0.8B \cite{qwen35card}, an open-weight image-text model with 852.99 million parameters. We evaluate two conditions.
+\begin{enumerate}
+\item \textbf{Zero-shot, no fine-tuning.} The unmodified base model receives the same frames, prompt, and scoring rule as the adapted model. No parameter is trained.
+\item \textbf{Single-pass LoRA, rank 16.} The base weights and the vision encoder stay frozen, and only low-rank adapters train. The adapters add 6,389,760 trainable parameters, which is 0.74\% of the 859.38 million total.
+\end{enumerate}
+
+\subsection{Input and Single-Pass Action Scoring}
+Each sample contains three palette-accurate RGB frames of $128\times128$ pixels at $t-4$, $t-2$, and $t$ (frame stack 3, frame gap 2), upscaled by two with nearest-neighbor interpolation. The prompt names the nine actions with the letters A to I. The model runs one forward pass and generates no text. A standard language-modeling head would project every token onto the 248,320-entry vocabulary and form a $B\times302\times248{,}320$ logit tensor for a batch of $B$ samples. We bypass this head. The inner multimodal backbone runs directly, and only the final token state is projected onto the nine letter embeddings. Let $\mathbf{h}$ be the final hidden state at the last non-padding token, and let $\mathbf{w}_{\ell}$ and $b_\ell$ be the output-embedding row and bias for letter $\ell$. The policy is
+\begin{equation}
+\pi_\ell=\frac{\exp(\mathbf{w}_\ell^{\top}\mathbf{h}+b_\ell)}{\sum_{m=\mathrm{A}}^{\mathrm{I}}\exp(\mathbf{w}_m^{\top}\mathbf{h}+b_m)},
+\end{equation}
+where $\pi_\ell$ is the probability of action $a_\ell$ given the frames $I_{t-4}$, $I_{t-2}$, and $I_t$.
+
+During live play, consecutive decisions share frames. A five-frame ring buffer therefore caches the frozen vision-encoder embeddings, so each frame passes through the encoder once instead of three times. The cached computation is numerically identical to the uncached one.
+
+\subsection{Low-Rank Adaptation}
+For each targeted linear map with weight $W$, LoRA \cite{hu2022lora} uses
+\begin{equation}
+W'=W+\frac{\alpha}{r}BA,
+\end{equation}
+with $r=16$, $\alpha=32$, and dropout 0.05. The targets are the attention projections (query, key, value, and output) and the feed-forward gate, up, and down projections of the language backbone.
+
+\subsection{Teacher and Datasets}
+Labels come from Exact Lookahead, which shares the specialist horizon and clearance cost but queries the exact engine. It has no spawn term. Game speed rises with elapsed time. Samples taken only from early frames would therefore misrepresent the speeds met during evaluation, so the training and validation exports span the full 6,000-frame cap.
+
+The training set crosses the 80 training seeds (30001--30080) with D1--D3, which gives 240 games. Frames 0 to 5,976 are sampled at a stride of 24, which yields 59,524 three-frame stacks, of which 79.3\% are neutral. The validation set crosses 16 validation seeds with D1--D3, samples frames 0 to 5,960 at a stride of 40, and holds 7,200 samples, of which 79.6\% are neutral. The test export covers the 48 test games with frames 0 to 596 at a stride of 4. It holds 7,200 samples, of which 6,242 (86.7\%) are neutral, and it serves the paired offline comparison of Section~\ref{sec:results}. The training program rejects test seeds in training or validation data.
+
+\subsection{Symmetry, Class Balance, and Two-Stage Optimization}
+A random $D_4$ element transforms all three frames and the action label together. This augmentation is exact for the game geometry. Neutral actions dominate the labels, so the cross-entropy weight of class $c$ is proportional to $n_c^{-1/2}$, normalized to unit mean over the present classes. Training also thins the neutral class in two stages.
+
+All stages use AdamW in bfloat16 on an Apple M4 Pro, with weight decay 0.01, batch size 8, accumulation over 4 batches (effective batch 32), gradient clipping at 1.0, and a 5\% linear warmup followed by cosine decay. \emph{Stage~1} trains for three epochs at a learning rate of $2\times10^{-4}$ on a random 25\% subset of the training samples that retains 30\% of the neutral ones (6,592 samples). \emph{Stage~2} resumes from the stage-1 adapter and trains for three epochs at $1.5\times10^{-4}$ on a 35\% subset drawn with a different seed that retains 15\% of the neutral samples (6,666 samples). The two stages took 7,097~s and 6,483~s. Stage~1 monitors 2,400 validation samples and stage~2 monitors 1,200.
+
+\subsection{Equal-Information Input Variants}
+\label{sec:modality}
+The comparison above gives the specialist exact state and the generalist pixels. To test whether this difference alone explains the survival gap, we also supply Qwen3.5-0.8B with the same Tier~3 state, serialized as a compact tabular text block. The block lists the difficulty and game speed, the player position, velocity, and wall clearances, up to eight nearest threatening enemies (kind, relative offset, effective velocity, size, and gap), and up to four nearest active pattern rectangles (lethality, relative center, extents, velocity, and gap). Two input conditions result.
+\begin{enumerate}
+\item \textbf{State Only.} The model receives the text block and no image. The frozen vision encoder is skipped.
+\item \textbf{Pixels + State.} The model receives the three frames of Section~\ref{sec:generalist} together with the text block.
+\end{enumerate}
+The prompt format, nine-letter action scoring, and decision rule are unchanged. The $D_4$ augmentation transforms the images and all coordinates of the text block with the same group element, so the augmentation stays exact. Each condition is evaluated zero-shot and with rank-16 LoRA on the offline test export of Section~\ref{sec:generalist}. The export holds the same 7,200 samples, with identical labels and frame data, as the pixel-only evaluation. Each condition also plays the same 48 held-out games.
+
+Both adapters use the rank, scaling, dropout, and target modules of Section~\ref{sec:generalist} (6,389,760 trainable of 859,375,680 parameters, or 0.74\%) and a single training stage. Training uses AdamW at a learning rate of $2\times10^{-4}$ with a batch of 4 and accumulation over 8 batches (effective batch 32), square-root inverse-frequency class weights, 18\% of the neutral samples retained, a cosine schedule, and seed 1907. Validation uses 1,200 samples. The State Only adapter trains on 7,242 balanced samples for four epochs. Its validation loss is lowest at epoch 3 (0.8151, with top-1 0.7750 and macro-F1 0.3373), and that checkpoint is evaluated. The Pixels + State adapter trains on 6,207 balanced samples. It completed three epochs of the same cosine schedule and then stopped. Its validation loss at epoch 3 is 0.8390, with top-1 0.7658 and macro-F1 0.3870, and that checkpoint is evaluated. Both evaluated checkpoints therefore come from epoch 3.
+
+The 48-game evaluations of the new conditions advance four games in lockstep with right-padded batches (batch size 4). The batched logits match single-stream logits exactly under right padding, with a maximum absolute difference of zero. Single-stream latency is measured separately with batch size one, as Section~\ref{sec:modalityresults} describes.
+
+\subsection{Evaluation Protocol}
+Both conditions use the shared splits of Section~\ref{sec:setup}. We report offline top-1 agreement and macro-F1 against the teacher on the test export. We then play the 48 held-out games with a 6,000-frame cap and a decision at every frame, and we report mean, first quartile, median, minimum, and capped games, together with the cause of each death. We also report total and trainable parameters and single-stream decision latency. The two state-conditioned variants of Section~\ref{sec:modality} follow the same protocol. The generalist protocol does not include the endurance benchmark.
+
+\section{Evaluation}
+\label{sec:results}
+\subsection{Setup}
+\label{sec:setup}
+The splits are disjoint by game seed. Physics data use seeds 3000--3009 for training and 9500--9503 for validation. The shared splits use 80 training seeds (30001--30080), 16 validation seeds (31001--31016), and 16 test seeds (32001--32016). Each gameplay split crosses its 16 seeds with D1--D3, for 48 games. The short benchmark caps games at 6,000 frames, or 100 s of play. The endurance benchmark caps them at 100,000 frames.
+
+The reference planners are \emph{Exact Lookahead}, described in Section~\ref{sec:generalist}, and, for endurance, \emph{Heat-Goal Lookahead}, an exact-engine planner with a different cost that steers toward a low-risk goal from an arrival-time field. \emph{Random} selects actions uniformly.
+
+Two timing definitions are used for the main results, and a third, described with Table~\ref{tab:modlat}, applies to the input-modality ablation. Table~\ref{tab:main} reports single-stream decision latency on one Apple M4 Pro. The native planners run on one central-processor thread, and the timing covers nine validation games (three seeds crossed with D1--D3). Qwen3.5-0.8B runs with batch size one on the graphics processor through Metal Performance Shaders over the 48 test games. The zero-shot model is uncached, and the LoRA model uses the ring-cached vision encoder. Table~\ref{tab:endurance} reports amortized throughput, namely total batch time divided by total decisions across parallel threads, on Host~A, an Apple silicon computer running two threads, and Host~X, a 12-thread Intel Xeon X5675 server. Throughput is not the latency of one isolated decision, and values from different hosts or definitions must not be compared.
+
+\subsection{World-Model Rollout Fidelity}
+\label{sec:fidelity}
+We compare the first hit predicted by the complete learned model with the first hit in the engine. Probe states occur every 25 frames in games that the learned planner plays. From each state we apply 29 action sequences of 36 frames, namely the nine constant actions and 20 random sequences. Table~\ref{tab:fidelity} reports precision, recall, and mean absolute error of the first-hit frame. At 24 frames, precision is at least 0.991 and recall is 1.000 on both probe sets.
+
+\begin{table}
+\caption{First-Hit Fidelity of the Learned World Model}
+\label{tab:fidelity}
+\centering
+\tablefont
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\hline
+Probe set & Cases & Horizon & Precision & Recall & MAE (frames) \\
+\hline
+Validation & 6,960 & 24 & 0.991 & 1.000 & 0.000 \\
+Validation & 6,960 & 36 & 1.000 & 0.992 & 0.004 \\
+Development & 5,220 & 24 & 1.000 & 1.000 & 0.000 \\
+Development & 5,220 & 36 & 1.000 & 0.997 & 0.008 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Paired Offline Agreement}
+Table~\ref{tab:main} is the main comparison. Its offline columns score three policies on the same 7,200 test samples (frames 0--596 of each test game, stride 4), so the per-class supports are identical. The neutral action accounts for 6,242 samples, or 86.7\%. A constant neutral predictor would reach a top-1 of 0.8669, so macro-F1 is the more informative figure.
+
+\begin{table*}
+\caption{Main Comparison on Held-Out Test Games (48 Games, 6,000-Frame Cap)}
+\label{tab:main}
+\centering
+\tablefont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrcccccccc@{}}
+\hline
+Policy & Input & Params & Top-1 & Macro-F1 & Mean & Q1 & Median & Min & Capped & Latency (ms) \\
+\hline
+Exact Lookahead & exact engine & 0 & ref. & ref. & 6000.0 & 6000 & 6000 & 6000 & 48/48 & 0.093 \\
+Specialist, default scoring & privileged state & 12,498 & 0.9669 & 0.8696 & 5996.1 & 6000 & 6000 & 5813 & 47/48 & 0.379 \\
+Specialist, Arm A utility & privileged state & 12,498 & n/m & n/m & 6000.0 & 6000 & 6000 & 6000 & 48/48 & 0.553 \\
+Specialist, Arm B neural & privileged state & 14,352 & n/m & n/m & 5823.9 & 6000 & 6000 & 1921 & 45/48 & 0.455 \\
+Qwen3.5-0.8B, zero-shot & 3 RGB frames & 852.99M & 0.8604 & 0.1041 & 183.2 & 153 & 187 & 153 & 0/48 & 203.3 \\
+Qwen3.5-0.8B, LoRA & 3 RGB frames & 859.38M & 0.7963 & 0.2756 & 258.8 & 209 & 242 & 153 & 0/48 & 152.8 \\
+Random & none & 0 & --- & --- & 252.8 & 195 & 249 & 126 & 0/48 & $<$0.001 \\
+\hline
+\multicolumn{11}{@{}p{0.97\textwidth}@{}}{Top-1 and macro-F1 are agreement with Exact Lookahead on the same 7,200 test samples for all three scored policies. ``ref.'' denotes the teacher and ``n/m'' denotes not measured. Params counts all parameters for Qwen3.5-0.8B, of which 0 (zero-shot) and 6,389,760 (LoRA) are trained, and neural parameters for the specialists. Arm~A also has 25 genes, and Arm~B has eight scalars and three tap weights. Latency is single-stream decision time on one Apple M4 Pro: one CPU thread for the native planners (nine validation games) and batch size one on the GPU for Qwen3.5-0.8B (48 test games; zero-shot uncached, LoRA with the cached vision encoder). Random runs in 0.0003~ms.}
+\end{tabular}
+\end{table*}
+
+The default specialist agrees with the teacher on 0.9669 of the samples, with a macro-F1 of 0.8696. Zero-shot Qwen3.5-0.8B reaches a top-1 of 0.8604 and a macro-F1 of 0.1041. Its top-1 lies just below the constant-neutral value. The model predicts neutral for 6,193 of the 6,242 neutral samples (recall 0.992) and for 946 of the 958 directional samples. Its F1 is 0.000 on seven of the eight directional classes and 0.0115 on left. The collapse onto the majority class explains the high top-1.
+
+LoRA adaptation reaches a macro-F1 of 0.2756, which is 2.65 times the zero-shot value. Eight of nine classes have non-zero F1: neutral 0.908, left 0.351, up 0.281, down 0.265, up-left 0.211, right 0.206, down-left 0.154, and down-right 0.105. Only up-right, with five samples, stays at zero. The top-1 falls from 0.8604 to 0.7963, and this decrease is expected. The zero-shot model earns its top-1 by agreeing with the majority class. The adapted model leaves that behavior. Its neutral recall falls from 0.992 to 0.861, and it now predicts directional actions, with recalls of 0.571 on left, 0.321 on right, 0.311 on up, and 0.273 on down. Precision on these four classes is only 0.15 to 0.26, so many directional predictions disagree with the teacher. The adapted model thus trades passive agreement for active evasion, and the gameplay results below test whether that trade helps.
+
+\begin{figure*}
+\centerline{\includegraphics[width=0.92\textwidth]{figures/qwen_lora_training_curves.png}}
+\caption{Two-stage, six-epoch LoRA adaptation of Qwen3.5-0.8B. Left: weighted training loss and unweighted validation loss. Right: validation macro-F1 over nine actions, with the zero-shot and final test macro-F1 for reference. The dashed line separates stage~1 (learning rate $2\times10^{-4}$, 30\% of neutral samples retained) from stage~2 ($1.5\times10^{-4}$, 15\%). Stage~1 validates on 2,400 samples and stage~2 on 1,200.}
+\label{fig:lora}
+\end{figure*}
+
+Fig.~\ref{fig:lora} shows the adaptation history. In stage~1, validation loss fell from 1.499 to 1.165, and validation macro-F1 rose from 0.101 to 0.210. Stage~2 lowered validation loss further to 1.037 at epoch five and 1.057 at epoch six, and validation macro-F1 reached 0.247. The validation and test exports differ in frame range and class balance, so their macro-F1 values are not directly comparable.
+
+\subsection{Held-Out Gameplay}
+At the 6,000-frame cap, Exact Lookahead and Arm~A reach the cap in all 48 games, and the default specialist does so in 47. These results sit at the ceiling and cannot rank the three systems reliably. Arm~B caps 45 games. All four planners far exceed random control. On validation games, the default specialist and Arm~B cap all 48 games, and Arm~A caps 46 with a mean of 5,873.2 and a minimum of 965.
+
+\begin{table}
+\caption{Mean Survival of the Pixel-Input Policies by Difficulty (16 Games Each)}
+\label{tab:survival}
+\centering
+\tablefont
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+Policy & D1 & D2 & D3 & Pooled & Deaths N/K/B/R \\
+\hline
+Random & 314.9 & 238.1 & 205.2 & 252.8 & 37/9/1/1 \\
+Qwen3.5, zero-shot & 209.0 & 187.8 & 153.0 & 183.2 & 48/0/0/0 \\
+Qwen3.5, LoRA & 254.2 & 248.4 & 273.9 & 258.8 & 42/5/1/0 \\
+\hline
+\multicolumn{6}{@{}p{0.95\columnwidth}@{}}{Deaths are counted over 48 games by cause: N, normal enemy; K, kamikaze enemy; B, kamikaze blast; R, static pattern rectangle. No game reached the cap.}
+\end{tabular}
+\end{table}
+
+Neither pixel-input policy survives long. Zero-shot Qwen3.5-0.8B averages 183.2 frames (Q1 153, median 187, minimum 153, maximum 209), and none of its 48 games reaches the cap. Every game ends in contact with a normal enemy. All 16 D1 games end at frame 209 and all 16 D3 games at frame 153. This pattern is consistent with a stationary player, which matches the neutral collapse of the offline results, and it leaves the model below random control (252.8 frames).
+
+The LoRA model averages 258.8 frames (Q1 209, median 242, minimum 153, maximum 407), with 254.2, 248.4, and 273.9 frames on D1, D2, and D3. This is 41.3\% above zero-shot overall and 79.0\% above it on D3. The pooled mean exceeds random control by only 2.4\%. The advantage is concentrated on D3, where the LoRA model exceeds random control by 33.5\% (273.9 against 205.2 frames). On D1 it falls below random control (254.2 against 314.9). Its deaths include five kamikaze enemies and one kamikaze blast, so it survives long enough to meet this enemy kind, which zero-shot never does. It still trails the default specialist (5,996.1 frames, 47 of 48 games capped) by a factor of 23.2 in mean survival. Fig.~\ref{fig:survival} compares all policies.
+
+\begin{figure*}
+\centerline{\includegraphics[width=0.92\textwidth]{figures/comparison_test_survival.png}}
+\caption{Survival on the 48 held-out test games (6,000-frame cap). Left: mean survival by difficulty. Right: pooled mean survival. ``Tier~1.1'' denotes the specialist with default scoring, and ``Arm~A~v2'' and ``Arm~B~v2'' denote the final Arm~A and Arm~B specialists. The pixel-input policies are barely visible at this scale. Their values appear in Table~\ref{tab:survival}.}
+\label{fig:survival}
+\end{figure*}
+
+\subsection{Decision Latency and Model Size}
+The latency column of Table~\ref{tab:main} makes all policies comparable on one host. The default specialist needs 0.379~ms per decision (2,638 decisions per second) on one CPU thread. The 60~Hz game allows 16.67~ms per frame, so the specialist uses about 2.3\% of this budget. Exact Lookahead needs 0.093~ms, Arm~A 0.553~ms, and Arm~B 0.455~ms. Qwen3.5-0.8B with LoRA needs 152.8~ms (6.5 decisions per second) even with the cached vision encoder, and the zero-shot model needs 203.3~ms (4.9 decisions per second). Both exceed the frame budget, by factors of 9.2 and 12.2. The default specialist runs 403 times faster than the LoRA model on the same host. It also has 68,761 times fewer total parameters (12,498 against 859.38 million) and 511 times fewer trained parameters (12,498 against 6,389,760). The two systems use different processors, namely one CPU thread and the host graphics processor, so the ratio describes the deployed configurations and not equal hardware.
+
+\subsection{Equal-Information Input-Modality Ablation}
+\label{sec:modalityresults}
+Table~\ref{tab:modality} and Fig.~\ref{fig:modality} compare the three input conditions on identical test samples and games.
+
+\begin{table*}
+\caption{Input-Modality Ablation on Held-Out Test Games (7,200 Offline Samples, 48 Games, 6,000-Frame Cap)}
+\label{tab:modality}
+\centering
+\tablefont
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llccccccc@{}}
+\hline
+Input & Condition & Top-1 & Macro-F1 & Mean & D1 & D2 & D3 & Deaths N/K/B/R \\
+\hline
+Pixels only & Zero-shot & 0.8604 & 0.1041 & 183.2 & 209.0 & 187.8 & 153.0 & 48/0/0/0 \\
+Pixels only & LoRA & 0.7963 & 0.2756 & 258.8 & 254.2 & 248.4 & 273.9 & 42/5/1/0 \\
+Pixels + State & Zero-shot & 0.0308 & 0.0066 & 195.0 & 240.8 & 196.4 & 147.9 & 39/9/0/0 \\
+Pixels + State & LoRA & 0.8175 & 0.3107 & 183.2 & 209.0 & 187.8 & 153.0 & 48/0/0/0 \\
+State only & Zero-shot & 0.0318 & 0.0125 & 182.0 & 225.4 & 182.4 & 138.3 & 39/9/0/0 \\
+State only & LoRA & 0.8292 & 0.3354 & 183.2 & 209.0 & 187.8 & 153.0 & 48/0/0/0 \\
+Random & none & --- & --- & 252.8 & 314.9 & 238.1 & 205.2 & 37/9/1/1 \\
+\hline
+\multicolumn{9}{@{}p{0.97\textwidth}@{}}{Top-1 and macro-F1 are agreement with Exact Lookahead on the same 7,200 test samples. Mean and D1--D3 columns give mean survival in frames over 48 games (16 per difficulty). Both state-conditioned LoRA policies average 183.25 frames. Deaths are counted by cause: N, normal enemy; K, kamikaze enemy; B, kamikaze blast; R, static pattern rectangle. No game reached the cap.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}
+\centerline{\includegraphics[width=\textwidth]{figures/generalist_input_modality_ablation.png}}
+\caption{Input-modality ablation for Qwen3.5-0.8B. (a)~Offline nine-class macro-F1 on 7,200 test samples rises monotonically from pixels only to pixels plus Tier~3 state to Tier~3 state only after rank-16 LoRA. (b)~Mean live survival on 48 test games falls for both state-conditioned LoRA policies, to 183.2 frames, below the pixel-only LoRA policy (258.8) and random control (dashed, 252.8). (c)~Probability of the neutral action on one live frame when only the player state is changed, with the enemies and frames held fixed. Setting the player velocity to $\pm1.2$ px/frame along $x$ removes the neutral prediction.}
+\label{fig:modality}
+\end{figure*}
+
+\emph{Zero-shot.} Supplying exact state to the unadapted model does not help. State Only reaches a top-1 of 0.0318 and a macro-F1 of 0.0125. Pixels + State reaches 0.0308 and 0.0066. Neither model collapses onto the neutral action. Both predict the letter D, which denotes up, for nearly every sample, with recalls of 0.986 and 1.000 on that class. Their mean survival is 182.0 and 195.0 frames, below random control (252.8), and no game reaches the cap.
+
+\emph{Offline agreement with LoRA.} After rank-16 LoRA, agreement with the teacher rises monotonically with the amount of Tier~3 state. Top-1 increases from 0.7963 for pixels only to 0.8175 for Pixels + State and 0.8292 for State Only. Macro-F1 increases from 0.2756 to 0.3107 (12.7\% higher) and 0.3354 (21.7\% higher). The F1 on the four cardinal directions is 0.351 (left), 0.281 (up), 0.265 (down), and 0.206 (right) for pixels only. It is 0.427, 0.388, 0.366, and 0.313 for Pixels + State, and 0.391 (left), 0.329 (up), 0.387 (down), and 0.327 (right) for State Only. By this measure, the state helps.
+
+\emph{Closed-loop survival.} The live results reverse this ranking. The pixel-only LoRA policy averages 258.8 frames and exceeds both its zero-shot counterpart and random control. Both state-conditioned LoRA policies average 183.25 frames, which is 29.2\% below the pixel-only LoRA policy. Their means are 209.0, 187.8, and 153.0 frames on D1, D2, and D3, and all 48 games of each end in contact with a normal enemy. These per-difficulty values equal those of the pixel-only zero-shot policy, which is consistent with a player that does not move. Table~\ref{tab:modality} gives the full comparison. A policy that agrees more closely with the teacher on held-out samples therefore survives less in closed loop.
+
+\emph{Latency.} Supplying the state as text does not make the generalist fast enough for real-time use. Table~\ref{tab:modlat} reports single-stream latency on the same Apple M4 Pro as Table~\ref{tab:main}, with batch size one on the graphics processor. State Only with LoRA needs 105.4~ms per decision (9.5 decisions per second), which is 278 times the 0.379~ms of the default specialist and 6.3 times the 60~Hz budget. Pixels + State with LoRA needs 213.1~ms (4.7 decisions per second), which is 562 times the specialist latency and 12.8 times the budget. The Pixels + State conditions use the ring-cached vision encoder. These latencies are measured on three validation games (seed 31001, D1--D3, up to 300 frames each), whereas the survival evaluations above use lockstep batching. The latency column of Table~\ref{tab:main} was measured over 48 test games, so the two protocols differ.
+
+\begin{table}
+\caption{Single-Stream Decision Latency of the State-Conditioned Policies (Apple M4 Pro, Batch Size One)}
+\label{tab:modlat}
+\centering
+\tablefont
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcccc@{}}
+\hline
+Input & Condition & ms/frame & Frames/s & $\times$ 60~Hz & $\times$ spec. \\
+\hline
+State only & Zero-shot & 71.2 & 14.0 & 4.3 & 188 \\
+State only & LoRA & 105.4 & 9.5 & 6.3 & 278 \\
+Pixels + State & Zero-shot & 158.8 & 6.3 & 9.5 & 419 \\
+Pixels + State & LoRA & 213.1 & 4.7 & 12.8 & 562 \\
+\hline
+\multicolumn{6}{@{}p{0.95\columnwidth}@{}}{The 60~Hz budget is 16.67~ms. ``$\times$ spec.'' is the ratio to the default specialist (0.379~ms). Each value is a mean over three validation games (seed 31001, D1--D3, up to 300 frames).}
+\end{tabular}
+\end{table}
+
+\subsection{Counterfactual Causal-Confusion Probe}
+\label{sec:probe}
+Why does exact state lower survival? A cloned policy that receives the player velocity can reduce its offline loss by echoing a quantity that earlier actions produced, instead of attending to hazards. This is the causal confusion described by de~Haan \emph{et al.}~\cite{dehaan2019causal}. We test the explanation by intervention. We take one live frame (test game D1, seed 32001, frame 205) in which the player is at rest at $(64,64)$ and the nearest normal enemy lies 3.1~px away. We hold all enemies, and for Pixels + State all three RGB frames, fixed. We then change only the player position and velocity fields of the state block and record the response of each LoRA policy. Table~\ref{tab:probe} gives the results.
+
+\begin{table}
+\caption{Response of the State-Conditioned LoRA Policies to Player-State Interventions on One Live Frame}
+\label{tab:probe}
+\centering
+\tablefont
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\hline
+ & \multicolumn{2}{c}{State only} & \multicolumn{2}{c}{Pixels + State} \\
+Player state & Top-1 & $P$(neutral) & Top-1 & $P$(neutral) \\
+\hline
+Actual rest & neutral & 0.842 & neutral & 0.863 \\
+Off-center, $\mathbf{v}=\mathbf{0}$ & neutral & 0.820 & neutral & 0.875 \\
+$v_x=+1.2$ & right (0.708) & 0.090 & right (0.830) & 0.036 \\
+$v_x=-1.2$ & left (0.578) & 0.107 & left (0.647) & 0.077 \\
+Off-center, $v_x=+1.2$ & right (0.412) & 0.046 & right (0.428) & 0.031 \\
+\hline
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{Top-1 gives the predicted action and, in parentheses, its probability. Actual rest is position $\mathbf{p}=(64,64)$ with velocity $\mathbf{v}=(0,0)$. Off-center is $\mathbf{p}=(54,72)$, and the velocity interventions keep $v_y=0$ and $\mathbf{p}=(64,64)$ unless marked off-center. Velocity is in pixels per frame, and all enemies are identical in every row.}
+\end{tabular}
+\end{table}
+
+Moving the player off-center at rest leaves both policies on the neutral action ($P=0.820$ and $0.875$), so position is not the trigger. Setting only $v_x=+1.2$ drops $P(\text{neutral})$ from 0.842 to 0.090 for State Only and from 0.863 to 0.036 for Pixels + State, a 24-fold drop for the latter. Both policies then predict right (0.708 and 0.830). Setting $v_x=-1.2$ drops $P(\text{neutral})$ to 0.107 and 0.077 and flips both policies to left (0.578 and 0.647). The policies thus echo the sign of the player velocity on an identical enemy layout. The same holds for the off-center position, where positive velocity again selects right.
+
+This single frame shows that the learned policies are sensitive to velocity. It does not give the frequency of the behavior. Together with the survival results, it supports the following account. When a closed-loop game begins, the player is at rest, so $\mathbf{v}=(0,0)$ and the policy predicts neutral. If the policy then misses the first dodge, the velocity stays at zero and no movement action is ever selected. The player remains stationary until an enemy arrives. A stationary player with an enemy at contact range is presumably rare in the teacher's trajectories, so this state is likely out of distribution for the policy. The survival values of the two state-conditioned policies match those of the pixel-only zero-shot policy, which Section~\ref{sec:results} found consistent with a stationary player.
+
+\subsection{Endurance}
+The 100,000-frame benchmark removes most of the ceiling effect. Table~\ref{tab:endurance} reports the results, and Table~\ref{tab:val40} adds the 40,000-frame validation benchmark.
+
+\begin{table*}
+\caption{Endurance on Held-Out Test Games (48 Games, 100,000-Frame Cap)}
+\label{tab:endurance}
+\centering
+\tablefont
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrcrrrr@{}}
+\hline
+Planner & Mean & Q1 & Median & Min & Capped & D1 mean & D2 mean & D3 mean & Time (ms) \\
+\hline
+Heat-Goal Lookahead (exact engine) & 88,009.4 & 100,000 & 100,000 & 6,921 & 38/48 & 95,572.4 & 89,970.0 & 78,485.6 & 0.151 (A) \\
+Exact Lookahead & 81,290.9 & 59,687 & 100,000 & 11,638 & 26/48 & 81,055.7 & 72,766.3 & 90,050.6 & 0.061 (A) \\
+Specialist, default scoring & 60,250.8 & 31,716 & 52,393 & 5,813 & 12/48 & 72,310.3 & 66,507.6 & 41,934.4 & 0.409 (X) \\
+Specialist, Arm A utility & 46,845.6 & 26,598 & 43,878.5 & 9,980 & 2/48 & 67,563.9 & 36,433.6 & 36,539.2 & 0.506 (X) \\
+Specialist, Arm B neural & 38,113.1 & 17,551 & 32,271.5 & 1,921 & 5/48 & 50,845.7 & 32,546.6 & 30,947.1 & 0.608 (X) \\
+\hline
+\multicolumn{10}{@{}p{0.97\textwidth}@{}}{Time is amortized batch throughput on Host~A (two-thread Apple silicon) or Host~X (12-thread Intel Xeon). It is not comparable with the single-stream latency of Table~\ref{tab:main}, and values from different hosts must not be compared.}
+\end{tabular}
+\end{table*}
+
+\begin{table}
+\caption{Validation Endurance (48 Games, 40,000-Frame Cap)}
+\label{tab:val40}
+\centering
+\tablefont
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lrcr@{}}
+\hline
+Specialist scoring & Mean & Capped & Min \\
+\hline
+Default & 34,055.7 & 31/48 & 8,981 \\
+Arm A utility & 31,074.6 & 25/48 & 965 \\
+Arm B neural & 31,730.8 & 29/48 & 6,380 \\
+\hline
+\end{tabular}
+\end{table}
+
+Three observations follow. First, the default specialist reaches about 74\% of the Exact Lookahead mean on test endurance. The two planners share a cost family but differ in dynamics and in the spawn term, so this gap cannot be assigned to one cause. Second, Heat-Goal Lookahead exceeds Exact Lookahead overall, although Exact Lookahead is stronger on D3. The scoring function therefore matters even with exact dynamics. Third, neither learned scoring arm improves on default scoring in mean endurance. Arm~A won its training-split selection, but that gain did not transfer to validation or test games. Arm~A does give the highest minimum test survival among the three specialist heads (9,980 frames). Arm~B approximates its Arm~A teacher closely in action ranking and exceeds it slightly on validation endurance, but it trails on test endurance.
+
+\section{Discussion and Limitations}
+\textbf{Unequal information.} The main comparison gives the specialist exact state and the generalist pixels. The equal-information ablation shows that this difference does not by itself explain the survival gap. When the generalist reads the same state as text, alone or beside pixels, it still survives only 183 frames. The ablation uses one compact serialization of the state, one model size, and one training seed. It does not show how larger backbones, other serializations, or other adaptation recipes would behave. A learned perception tier remains the natural next step for the specialist.
+
+\textbf{Offline agreement and causal confusion.} More privileged state raised teacher agreement and lowered survival. The intervention of Section~\ref{sec:probe} shows that both state-conditioned policies echo the sign of the player velocity. In closed loop, a policy that starts at rest and misses the first dodge sees zero velocity and remains stationary. This result shows directly that offline teacher agreement cannot replace closed-loop evaluation. The specialist is structurally free of this shortcut. Tier~1 predicts physical transitions and not actions, and the planner uses velocity as the initial condition of counterfactual 36-frame rollouts. Masking the player velocity, or applying dataset aggregation \cite{ross2011dagger}, would be natural remedies for the generalist, and both should be tested with larger pretrained backbones. We did not test either. The probe uses one live frame, so it establishes sensitivity and not frequency, and the account of the stationary collapse is consistent with, but not separately measured by, the evidence.
+
+\textbf{Scale of adaptation.} The generalist adaptation is small. It uses two stages of three epochs on 13,258 training samples in total, one LoRA rank, and one training seed. The two state-conditioned adapters use a different, single-stage recipe on 7,242 and 6,207 samples, and the Pixels + State adapter stopped after three epochs, so the three LoRA recipes are not identical. The result shows that a short adaptation breaks the neutral collapse. It does not bound what longer training, more data, or higher rank could reach, and it does not show that any such change would close the gap to the specialist.
+
+\textbf{Remaining structure.} The learned model still relies on fixed geometry and bookkeeping. The default and Arm~A heads also use an empirical spawn table. Only Arm~B replaces that table.
+
+\textbf{Symmetry.} The port-Hamiltonian network receives $D_4$ symmetry through augmentation. An equivariant architecture would enforce it exactly.
+
+\textbf{Statistical strength.} Each gameplay figure uses 48 games from one trained model per variant. We report distribution summaries but no confidence intervals or repeated training seeds. Small differences, such as the 2.4\% pooled margin of the LoRA model over random control, should not be treated as established. The identical 183.25-frame survival of the two state-conditioned LoRA policies reflects a deterministic stationary player and not a measured tie in skill.
+
+\textbf{Metrics and timing.} Offline agreement is dominated by the neutral class, and no offline agreement was measured for Arm~A or Arm~B. The offline test export covers only the first 600 frames of each game, whereas live play reaches later and faster stages. Table~\ref{tab:main} reports single-stream latency on one host, but the specialists run on a CPU thread and Qwen3.5-0.8B on a graphics processor. Table~\ref{tab:endurance} reports throughput from two other hosts. The latencies of the state-conditioned variants come from three games of at most 300 frames, and their survival evaluations use lockstep batching, so their per-game timings are not reported.
+
+\textbf{Environment.} All results come from one game recreation. Transfer to other tasks is untested.
+
+\section{Conclusion}
+A world model of 12,498 neural parameters, organized by physical process, supports a real-time planner that reaches the 6,000-frame cap in 47 of 48 held-out games when it receives exact current state. It decides in 0.379~ms on one CPU thread. Longer games reveal a clear gap to planning with the exact engine, and an evolved utility and a neural value model did not close that gap. A pixel-input Qwen3.5-0.8B collapses onto the neutral action when used zero-shot and survives 183 frames on average, below random control. Two-stage LoRA adaptation raises its macro-F1 against the teacher from 0.104 to 0.276 and its survival to 259 frames. It still trails the specialist by a factor of 23 in survival and needs 153~ms per decision, which exceeds the 60~Hz frame budget by a factor of 9.2. An equal-information ablation shows that exact state alone does not rescue the generalist. When Qwen3.5-0.8B reads the same state as text, alone or beside pixels, its offline macro-F1 against the teacher rises from 0.276 to 0.311 and 0.335, yet its survival falls from 259 to 183 frames. Latency remains 105 to 213~ms per decision, which is 278 to 562 times that of the specialist. A counterfactual intervention shows why. On an identical enemy layout, changing only the sign of the player velocity flips both policies between left and right and removes the neutral prediction, so the policies copy a velocity shortcut that traps a stationary player. The specialist avoids this failure because it predicts physical transitions and uses velocity only as an initial condition for planning. Offline teacher agreement therefore cannot substitute for closed-loop survival evaluation, and masking velocity or interactive dataset aggregation with larger pretrained backbones are the next steps for generalist scaling. The modular design makes each statement about the specialist testable at the level of individual predictions.
+
+\section*{Acknowledgment}
+The author thanks Artridge for the \emph{Dodge} PICO-8 cartridge, which is distributed under a CC BY-NC-SA 4.0 license, and the Qwen Team for Qwen3.5-0.8B, which is released under the Apache 2.0 license.
+
+\begin{thebibliography}{10}
+
+\bibitem{ha2018world}
+D. Ha and J. Schmidhuber, ``World models,'' 2018, \emph{arXiv:1803.10122}.
+
+\bibitem{brohan2023rt2}
+A. Brohan \emph{et al.}, ``RT-2: Vision-language-action models transfer web knowledge to robotic control,'' 2023, \emph{arXiv:2307.15818}.
+
+\bibitem{artridge_dodge}
+Artridge, ``Dodge,'' PICO-8 game cartridge. [Online]. Available: \url{https://artridge.itch.io/dodge}
+
+\bibitem{greydanus2019hnn}
+S. Greydanus, M. Dzamba, and J. Yosinski, ``Hamiltonian neural networks,'' in \emph{Proc. Adv. Neural Inf. Process. Syst.}, vol. 32, 2019. [Online]. Available: \url{https://arxiv.org/abs/1906.01563}
+
+\bibitem{desai2021phnn}
+S. A. Desai, M. Mattheakis, D. Sondak, P. Protopapas, and S. J. Roberts, ``Port-Hamiltonian neural networks for learning explicit time-dependent dynamical systems,'' \emph{Phys. Rev. E}, vol. 104, no. 3, 2021, Art. no. 034312.
+
+\bibitem{qwen35card}
+Qwen Team, ``Qwen3.5-0.8B,'' Hugging Face model card. [Online]. Available: \url{https://huggingface.co/Qwen/Qwen3.5-0.8B}
+
+\bibitem{hu2022lora}
+E. J. Hu \emph{et al.}, ``LoRA: Low-rank adaptation of large language models,'' in \emph{Proc. Int. Conf. Learn. Represent.}, 2022. [Online]. Available: \url{https://arxiv.org/abs/2106.09685}
+
+\bibitem{zaheer2017deepsets}
+M. Zaheer, S. Kottur, S. Ravanbakhsh, B. P\'{o}czos, R. Salakhutdinov, and A. J. Smola, ``Deep sets,'' in \emph{Proc. Adv. Neural Inf. Process. Syst.}, vol. 30, 2017.
+
+\bibitem{hansen2016cma}
+N. Hansen, ``The CMA evolution strategy: A tutorial,'' 2016, \emph{arXiv:1604.00772}.
+
+\bibitem{ross2011dagger}
+S. Ross, G. Gordon, and D. Bagnell, ``A reduction of imitation learning and structured prediction to no-regret online learning,'' in \emph{Proc. 14th Int. Conf. Artif. Intell. Statist.}, in Proc. Mach. Learn. Res., vol. 15, 2011, pp. 627--635.
+
+\bibitem{dehaan2019causal}
+P. de Haan, D. Jayaraman, and S. Levine, ``Causal confusion in imitation learning,'' in \emph{Proc. Adv. Neural Inf. Process. Syst.}, vol. 32, 2019, pp. 11666--11677. [Online]. Available: \url{https://arxiv.org/abs/1905.11979}
+
+\bibitem{loshchilov2019adamw}
+I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. Int. Conf. Learn. Represent.}, 2019.
+
+\end{thebibliography}
+
+\end{document}
