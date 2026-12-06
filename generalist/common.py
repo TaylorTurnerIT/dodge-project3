@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image
@@ -11,6 +13,7 @@ from torch.utils.data import Dataset
 
 FRAME_SIDE = 128
 FRAME_BYTES = FRAME_SIDE * FRAME_SIDE
+INPUT_MODES = ("pixels", "state", "pixels_state")
 
 PALETTE_RGB = np.array(
     [
@@ -107,6 +110,182 @@ def apply_d4_action(action_idx: int, sym_id: int) -> int:
     return D4_ACTION_MAPS[sym_id][action_idx]
 
 
+def _d4_point(x: float, y: float, sym_id: int, side: int = FRAME_SIDE) -> tuple[float, float]:
+    """Transform a 2D pixel-space coordinate `(x, y)` in `[0, side-1]` under D4 `sym_id`."""
+    rot = sym_id // 2
+    flip = sym_id % 2
+    hi = float(side - 1)
+    nx, ny = float(x), float(y)
+    for _ in range(rot):
+        nx, ny = hi - ny, nx
+    if flip:
+        nx = hi - nx
+    return nx, ny
+
+
+def _d4_vec(vx: float, vy: float, sym_id: int) -> tuple[float, float]:
+    """Transform a 2D screen-space velocity `(vx, vy)` under D4 `sym_id`."""
+    rot = sym_id // 2
+    flip = sym_id % 2
+    nvx, nvy = float(vx), float(vy)
+    for _ in range(rot):
+        nvx, nvy = -nvy, nvx
+    if flip:
+        nvx = -nvx
+    return nvx, nvy
+
+
+def apply_d4_state(state: dict[str, Any], sym_id: int, side: int = FRAME_SIDE) -> dict[str, Any]:
+    """Transform a Tier 3 engine-state dict equivariantly under D4 symmetry `sym_id` (0..7)."""
+    if not (0 <= sym_id < 8):
+        raise ValueError(f"sym_id must be in 0..7, got {sym_id}")
+    if sym_id == 0:
+        return {
+            "d": int(state["d"]),
+            "spd": float(state["spd"]),
+            "p": list(state["p"]),
+            "e": [list(row) for row in state.get("e", [])],
+            "r": [list(row) for row in state.get("r", [])],
+        }
+
+    swap_wh = (sym_id // 2) % 2 == 1
+    px, py, pvx, pvy, psize = state["p"]
+    npx, npy = _d4_point(px, py, sym_id, side=side)
+    npvx, npvy = _d4_vec(pvx, pvy, sym_id)
+
+    enemies_out = []
+    for row in state.get("e", []):
+        cx, cy, vx, vy, size, kind, rate = row
+        ncx, ncy = _d4_point(cx, cy, sym_id, side=side)
+        nvx, nvy = _d4_vec(vx, vy, sym_id)
+        enemies_out.append([ncx, ncy, nvx, nvy, float(size), int(kind), float(rate)])
+
+    rects_out = []
+    for row in state.get("r", []):
+        cx, cy, w, h, vx, vy, prog, moving, lethal = row
+        ncx, ncy = _d4_point(cx, cy, sym_id, side=side)
+        nvx, nvy = _d4_vec(vx, vy, sym_id)
+        nw, nh = (float(h), float(w)) if swap_wh else (float(w), float(h))
+        rects_out.append(
+            [ncx, ncy, nw, nh, nvx, nvy, float(prog), int(moving), int(lethal)]
+        )
+
+    return {
+        "d": int(state["d"]),
+        "spd": float(state["spd"]),
+        "p": [npx, npy, npvx, npvy, float(psize)],
+        "e": enemies_out,
+        "r": rects_out,
+    }
+
+
+def _box_gap(dx: float, dy: float, p_half: float, half_w: float, half_h: float) -> float:
+    gx = max(0.0, abs(dx) - p_half - half_w)
+    gy = max(0.0, abs(dy) - p_half - half_h)
+    return math.hypot(gx, gy)
+
+
+def _fmt1(x: float) -> str:
+    v = round(float(x), 1)
+    if v == 0.0:
+        return "0"
+    return f"{v:.1f}"
+
+
+def _fmt_gap(g: float) -> str:
+    g = max(0.0, float(g))
+    if g < 10.0:
+        v = round(g, 1)
+        return "0" if v == 0.0 else f"{v:.1f}"
+    return f"{int(round(g))}"
+
+
+def format_tier3_state(
+    state: dict[str, Any],
+    *,
+    max_enemies: int = 8,
+    max_rects: int = 4,
+) -> str:
+    """Serialize exact Tier 3 engine state into a compact, D4-consistent tabular text block."""
+    diff = int(state["d"])
+    spd = float(state["spd"])
+    px, py, pvx, pvy, psize = [float(v) for v in state["p"]]
+    p_half = max(0.0, psize - 1.0)
+    wl = int(round(max(0.0, px - p_half)))
+    wr = int(round(max(0.0, 127.0 - (px + p_half))))
+    wu = int(round(max(0.0, py - p_half)))
+    wd = int(round(max(0.0, 127.0 - (py + p_half))))
+
+    lines = [
+        f"P d={diff} s={spd:.2f} p={int(round(px))},{int(round(py))} "
+        f"v={_fmt1(pvx)},{_fmt1(pvy)} w={wl},{wr},{wu},{wd}"
+    ]
+
+    kind_map = {0: "N", 1: "K", -1: "B"}
+    raw_enemies = state.get("e", [])
+    scored_enemies = []
+    for row in raw_enemies:
+        cx, cy, vx, vy, size, kind, _rate = row
+        dx = float(cx) - px
+        dy = float(cy) - py
+        half = 0.5 * float(size)
+        gap = _box_gap(dx, dy, p_half, half, half)
+        dist = math.hypot(dx, dy)
+        scored_enemies.append(
+            (round(gap, 3), round(dist, 3), int(kind), dx, dy, float(vx), float(vy), float(size))
+        )
+    scored_enemies.sort(key=lambda item: (item[0], item[1]))
+    kept_e = scored_enemies[:max_enemies]
+    if not kept_e:
+        lines.append("E:none")
+    else:
+        lines.append(f"E({len(kept_e)}/{len(raw_enemies)} k,dx,dy,vx,vy,sz,g):")
+        for gap, _dist, kind, dx, dy, vx, vy, size in kept_e:
+            kch = kind_map.get(kind, "N")
+            lines.append(
+                f"{kch},{int(round(dx))},{int(round(dy))},{_fmt1(vx)},{_fmt1(vy)},"
+                f"{int(round(size))},{_fmt_gap(gap)}"
+            )
+
+    raw_rects = state.get("r", [])
+    scored_rects = []
+    for row in raw_rects:
+        cx, cy, w, h, vx, vy, prog, moving, lethal = row
+        dx = float(cx) - px
+        dy = float(cy) - py
+        gap = _box_gap(dx, dy, p_half, 0.5 * float(w), 0.5 * float(h))
+        dist = math.hypot(dx, dy)
+        scored_rects.append(
+            (
+                0 if int(lethal) else 1,
+                round(gap, 3),
+                round(dist, 3),
+                int(lethal),
+                dx,
+                dy,
+                float(w),
+                float(h),
+                float(vx),
+                float(vy),
+                float(prog),
+            )
+        )
+    scored_rects.sort(key=lambda item: (item[0], item[1], item[2]))
+    kept_r = scored_rects[:max_rects]
+    if not kept_r:
+        lines.append("R:none")
+    else:
+        lines.append(f"R({len(kept_r)}/{len(raw_rects)} t,dx,dy,w,h,vx,vy,g):")
+        for _prio, gap, _dist, lethal, dx, dy, w, h, vx, vy, prog in kept_r:
+            tag = "L" if lethal else f"W{prog:.1f}"
+            lines.append(
+                f"{tag},{int(round(dx))},{int(round(dy))},{int(round(w))},{int(round(h))},"
+                f"{_fmt1(vx)},{_fmt1(vy)},{_fmt_gap(gap)}"
+            )
+
+    return "\n".join(lines)
+
+
 def frames_to_pil_rgb(frames: np.ndarray, upscale: int = 1) -> list[Image.Image]:
     """Convert `[S, 128, 128]` palette-indexed frames into nearest-neighbor RGB PIL images."""
     clipped = np.clip(frames, 0, len(PALETTE_RGB) - 1)
@@ -123,9 +302,7 @@ def frames_to_pil_rgb(frames: np.ndarray, upscale: int = 1) -> list[Image.Image]
     return images
 
 
-DECISION_PROMPT_TEXT = (
-    "These 3 sequential frames (oldest to newest) show the arcade survival game Dodge. "
-    "You control the square player avoiding homing enemies, explosions, and pattern hazards.\n"
+ACTION_CHOICE_SUFFIX = (
     "Choose the single best next movement action:\n"
     "A: neutral\n"
     "B: left\n"
@@ -139,11 +316,51 @@ DECISION_PROMPT_TEXT = (
     "Answer with one letter (A-I):"
 )
 
+DECISION_PROMPT_TEXT = (
+    "These 3 sequential frames (oldest to newest) show the arcade survival game Dodge. "
+    "You control the square player avoiding homing enemies, explosions, and pattern hazards.\n"
+    + ACTION_CHOICE_SUFFIX
+)
 
-def build_decision_messages(images: list[Image.Image]) -> list[dict]:
-    """Build multi-image chat messages for Qwen3.5 single-pass choice scoring."""
-    content: list[dict] = [{"type": "image", "image": img} for img in images]
-    content.append({"type": "text", "text": DECISION_PROMPT_TEXT})
+STATE_ACTION_SUFFIX = (
+    "Pick one action letter (A:neutral B:left C:right D:up E:down "
+    "F:up_left G:up_right H:down_left I:down_right):"
+)
+
+STATE_PROMPT_PREFIX = (
+    "Dodge survival (128x128, +x=R,+y=D; N=normal K=kamikaze B=blast L=lethal W=warn; g=0 hit).\n"
+)
+
+PIXELS_STATE_PROMPT_PREFIX = (
+    "Dodge survival: 3 sequential frames + exact engine state "
+    "(128x128, +x=R,+y=D; N=normal K=kamikaze B=blast L=lethal W=warn; g=0 hit).\n"
+)
+
+
+def build_decision_messages(
+    images: list[Image.Image] | None,
+    *,
+    state_text: str | None = None,
+    input_mode: str = "pixels",
+) -> list[dict]:
+    """Build chat messages for Qwen3.5 single-pass choice scoring in pixels, state, or pixels_state mode."""
+    if input_mode not in INPUT_MODES:
+        raise ValueError(f"input_mode must be one of {INPUT_MODES}, got {input_mode!r}")
+    if input_mode == "pixels":
+        assert images is not None
+        content: list[dict] = [{"type": "image", "image": img} for img in images]
+        content.append({"type": "text", "text": DECISION_PROMPT_TEXT})
+        return [{"role": "user", "content": content}]
+    if state_text is None:
+        raise ValueError(f"state_text is required for input_mode={input_mode!r}")
+    if input_mode == "state":
+        text = f"{STATE_PROMPT_PREFIX}{state_text}\n{STATE_ACTION_SUFFIX}"
+        return [{"role": "user", "content": [{"type": "text", "text": text}]}]
+    # pixels_state
+    assert images is not None
+    content = [{"type": "image", "image": img} for img in images]
+    text = f"{PIXELS_STATE_PROMPT_PREFIX}{state_text}\n{STATE_ACTION_SUFFIX}"
+    content.append({"type": "text", "text": text})
     return [{"role": "user", "content": content}]
 
 
@@ -159,28 +376,37 @@ class FrameStackDataset(Dataset):
         max_samples: int | None = None,
         seed: int = 1907,
         augment: str = "none",
+        input_mode: str = "pixels",
     ) -> None:
         if augment not in ("none", "d4"):
             raise ValueError(f"augment must be 'none' or 'd4', got {augment!r}")
+        if input_mode not in INPUT_MODES:
+            raise ValueError(f"input_mode must be one of {INPUT_MODES}, got {input_mode!r}")
         if not (0.0 < data_frac <= 1.0):
             raise ValueError("data_frac must be in (0, 1]")
 
         self.data_dir = Path(data_dir)
         self.frame_stack = frame_stack
         self.augment = augment
+        self.input_mode = input_mode
         self.rng = np.random.default_rng(seed)
 
         samples_path = self.data_dir / "samples.jsonl"
         frames_path = self.data_dir / "frames.bin"
-        if not samples_path.exists() or not frames_path.exists():
-            raise FileNotFoundError(f"missing samples.jsonl or frames.bin in {self.data_dir}")
+        if not samples_path.exists():
+            raise FileNotFoundError(f"missing samples.jsonl in {self.data_dir}")
+        need_frames = input_mode in ("pixels", "pixels_state")
+        if need_frames and not frames_path.exists():
+            raise FileNotFoundError(f"missing frames.bin in {self.data_dir}")
 
         actions: list[int] = []
         hnn_actions: list[int] = []
         seeds: list[int] = []
         difficulties: list[int] = []
         frames_idx: list[int] = []
+        states: list[dict[str, Any] | None] = []
         has_hnn = True
+        need_state = input_mode in ("state", "pixels_state")
 
         with samples_path.open() as handle:
             for line in handle:
@@ -195,24 +421,35 @@ class FrameStackDataset(Dataset):
                     hnn_actions.append(int(row["hnn_action"]))
                 else:
                     has_hnn = False
+                st = row.get("state")
+                if need_state and st is None:
+                    raise ValueError(
+                        f"input_mode={input_mode!r} requires 'state' in {samples_path} "
+                        "(re-export with `vlm_dataset --include-state`)"
+                    )
+                states.append(st)
 
         total = len(actions)
-        expected_bytes = total * frame_stack * FRAME_BYTES
-        actual_bytes = frames_path.stat().st_size
-        if actual_bytes != expected_bytes:
-            raise ValueError(
-                f"frames.bin byte size {actual_bytes} != expected {expected_bytes} ({total} samples)"
-            )
-
         self.total_samples = total
-        self._frames = np.memmap(
-            frames_path, dtype=np.uint8, mode="r", shape=(total, frame_stack, FRAME_SIDE, FRAME_SIDE)
-        )
+        if frames_path.exists():
+            expected_bytes = total * frame_stack * FRAME_BYTES
+            actual_bytes = frames_path.stat().st_size
+            if actual_bytes != expected_bytes:
+                raise ValueError(
+                    f"frames.bin byte size {actual_bytes} != expected {expected_bytes} ({total} samples)"
+                )
+            self._frames = np.memmap(
+                frames_path, dtype=np.uint8, mode="r", shape=(total, frame_stack, FRAME_SIDE, FRAME_SIDE)
+            )
+        else:
+            self._frames = None
+
         self.actions = np.array(actions, dtype=np.int64)
         self.hnn_actions = np.array(hnn_actions, dtype=np.int64) if has_hnn and total > 0 else None
         self.seeds = np.array(seeds, dtype=np.int64)
         self.difficulties = np.array(difficulties, dtype=np.int64)
         self.frame_numbers = np.array(frames_idx, dtype=np.int64)
+        self.states = states
 
         indices = np.arange(total, dtype=np.int64)
         if data_frac < 1.0:
@@ -229,18 +466,27 @@ class FrameStackDataset(Dataset):
 
     def __getitem__(self, item: int) -> dict:
         raw_idx = int(self.indices[item])
-        frames = np.array(self._frames[raw_idx], copy=True)
+        frames = (
+            np.array(self._frames[raw_idx], copy=True)
+            if self._frames is not None and self.input_mode in ("pixels", "pixels_state")
+            else None
+        )
+        raw_state = self.states[raw_idx]
+        state = raw_state if self.input_mode in ("state", "pixels_state") else None
         label = int(self.actions[raw_idx])
         hnn_label = int(self.hnn_actions[raw_idx]) if self.hnn_actions is not None else -1
 
         if self.augment == "d4":
             sym_id = int(self.rng.integers(0, 8))
-            frames = apply_d4_frames(frames, sym_id)
+            if frames is not None:
+                frames = apply_d4_frames(frames, sym_id)
+            if state is not None:
+                state = apply_d4_state(state, sym_id)
             label = apply_d4_action(label, sym_id)
             if hnn_label >= 0:
                 hnn_label = apply_d4_action(hnn_label, sym_id)
 
-        return {
+        out: dict[str, Any] = {
             "frames": frames,
             "label": label,
             "hnn_action": hnn_label,
@@ -248,6 +494,10 @@ class FrameStackDataset(Dataset):
             "difficulty": int(self.difficulties[raw_idx]),
             "frame": int(self.frame_numbers[raw_idx]),
         }
+        if state is not None:
+            out["state"] = state
+            out["state_text"] = format_tier3_state(state)
+        return out
 
 
 def compute_classification_metrics(

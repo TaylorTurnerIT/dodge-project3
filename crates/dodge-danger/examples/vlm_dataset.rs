@@ -156,6 +156,7 @@ struct CliArgs {
     teacher: PolicyKind,
     physics_model_path: Option<PathBuf>,
     patterns: bool,
+    include_state: bool,
 }
 
 fn parse_args() -> Result<Option<CliArgs>, String> {
@@ -164,7 +165,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         println!(
             "usage: vlm_dataset OUTPUT_DIR --seeds S1,S2,... [--difficulties 1,2,3] \
              [--frames-per-game 2000] [--sample-stride 4] [--frame-gap 2] \
-             [--teacher exact|lookahead|hnn] [--physics-model PATH] [--patterns]"
+             [--teacher exact|lookahead|hnn] [--physics-model PATH] [--patterns] [--include-state]"
         );
         return Ok(None);
     }
@@ -181,6 +182,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut teacher = PolicyKind::Exact;
     let mut physics_model_path: Option<PathBuf> = None;
     let mut patterns = false;
+    let mut include_state = false;
 
     let mut idx = 2_usize;
     while let Some(flag) = args.get(idx) {
@@ -237,6 +239,10 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 patterns = true;
                 idx += 1;
             }
+            "--include-state" => {
+                include_state = true;
+                idx += 1;
+            }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
@@ -259,6 +265,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         teacher,
         physics_model_path,
         patterns,
+        include_state,
     }))
 }
 
@@ -387,6 +394,10 @@ fn run() -> Result<(), String> {
                     if let Some(h) = hnn_idx {
                         line["hnn_action"] = json!(h);
                     }
+                    if cli.include_state {
+                        line["state"] =
+                            hnnplan::tier3_state_json(&game, &hnn_rect_history, difficulty);
+                    }
                     serde_json::to_writer(&mut samples_writer, &line)
                         .map_err(|e| format!("encode sample json: {e}"))?;
                     samples_writer
@@ -402,7 +413,9 @@ fn run() -> Result<(), String> {
                     }
                 }
 
-                if cli.teacher != PolicyKind::Hnn && installed_model.is_some() {
+                if cli.include_state
+                    || (cli.teacher != PolicyKind::Hnn && installed_model.is_some())
+                {
                     hnn_rect_history = hnnplan::rect_snapshot(&game);
                 }
 
@@ -457,6 +470,7 @@ fn run() -> Result<(), String> {
         "frame_gap": cli.frame_gap,
         "frame_stack": 3,
         "patterns": cli.patterns,
+        "include_state": cli.include_state,
         "teacher": cli.teacher.name(),
         "physics_model": cli.physics_model_path.as_ref().map(|p| Path::display(p).to_string()),
         "samples": sample_index,

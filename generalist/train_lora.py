@@ -16,6 +16,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from generalist.common import (
+    INPUT_MODES,
     FrameStackDataset,
     compute_classification_metrics,
 )
@@ -92,6 +93,8 @@ def evaluate_decision_model(
     loader: DataLoader,
     criterion: nn.Module,
     device: torch.device,
+    *,
+    vit_cache: list[tuple[dict[str, torch.Tensor], tuple[torch.Tensor, ...], torch.Tensor]] | None = None,
 ) -> tuple[float, dict]:
     model.eval()
     total_loss = 0.0
@@ -99,16 +102,51 @@ def evaluate_decision_model(
     all_true: list[np.ndarray] = []
     all_pred: list[np.ndarray] = []
 
-    for inputs, labels in loader:
-        moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
-        labels_dev = labels.to(device)
-        logits = model(**moved).float()
-        loss = criterion(logits, labels_dev)
-        bs = int(labels.shape[0])
-        total_loss += float(loss.item()) * bs
-        total_n += bs
-        all_true.append(labels.numpy())
-        all_pred.append(logits.argmax(dim=-1).cpu().numpy())
+    use_cache = vit_cache is not None and model.vision_is_frozen()
+    mm_out_cls = None
+    if use_cache:
+        from transformers.modeling_outputs import BaseModelOutputWithPooling
+
+        mm_out_cls = BaseModelOutputWithPooling
+
+    if use_cache and vit_cache:
+        assert mm_out_cls is not None
+        for text_cpu, embs_cpu, labels in vit_cache:
+            moved = {k: v.to(device) for k, v in text_cpu.items()}
+            embs_dev = tuple(e.to(device) for e in embs_cpu)
+            labels_dev = labels.to(device)
+            logits = model(**moved, mm_encoder_outputs={"image": mm_out_cls(pooler_output=embs_dev)}).float()
+            loss = criterion(logits, labels_dev)
+            bs = int(labels.shape[0])
+            total_loss += float(loss.item()) * bs
+            total_n += bs
+            all_true.append(labels.numpy())
+            all_pred.append(logits.argmax(dim=-1).cpu().numpy())
+    else:
+        for inputs, labels in loader:
+            moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
+            labels_dev = labels.to(device)
+            if use_cache and vit_cache is not None and mm_out_cls is not None and "pixel_values" in moved:
+                embs_dev = model.encode_image_features(moved["pixel_values"], moved["image_grid_thw"])
+                text_only = {k: v for k, v in moved.items() if k != "pixel_values"}
+                vit_cache.append(
+                    (
+                        {k: v.cpu() for k, v in text_only.items() if torch.is_tensor(v)},
+                        tuple(e.cpu() for e in embs_dev),
+                        labels.clone(),
+                    )
+                )
+                logits = model(
+                    **text_only, mm_encoder_outputs={"image": mm_out_cls(pooler_output=embs_dev)}
+                ).float()
+            else:
+                logits = model(**moved).float()
+            loss = criterion(logits, labels_dev)
+            bs = int(labels.shape[0])
+            total_loss += float(loss.item()) * bs
+            total_n += bs
+            all_true.append(labels.numpy())
+            all_pred.append(logits.argmax(dim=-1).cpu().numpy())
 
     y_true = np.concatenate(all_true) if all_true else np.empty((0,), dtype=np.int64)
     y_pred = np.concatenate(all_pred) if all_pred else np.empty((0,), dtype=np.int64)
@@ -126,6 +164,7 @@ def train_lora_loop(
     out_dir: Path,
     epochs: int = 5,
     batch_size: int = 4,
+    val_batch_size: int | None = None,
     grad_accum: int = 8,
     lr: float = 2e-4,
     weight_decay: float = 0.01,
@@ -134,6 +173,7 @@ def train_lora_loop(
     class_weight: str = "none",
     patience: int = 2,
     upscale: int = 2,
+    input_mode: str = "pixels",
     seed: int = 1907,
     zero_shot_eval: bool = False,
     device: torch.device | None = None,
@@ -151,13 +191,15 @@ def train_lora_loop(
             device = torch.device("cpu")
 
     def collate_fn(items: list[dict]):
-        return collate_decision_batch(items, processor, upscale=upscale)
+        return collate_decision_batch(items, processor, upscale=upscale, input_mode=input_mode)
 
     gen = torch.Generator().manual_seed(seed)
     train_loader = DataLoader(
         train_ds, batch_size=batch_size, shuffle=True, generator=gen, collate_fn=collate_fn
     )
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, collate_fn=collate_fn)
+    val_bs = val_batch_size or max(batch_size, 16)
+    val_loader = DataLoader(val_ds, batch_size=val_bs, shuffle=False, collate_fn=collate_fn)
+    val_vit_cache: list[tuple[dict[str, torch.Tensor], tuple[torch.Tensor, ...], torch.Tensor]] = []
 
     train_labels = train_ds.actions[train_ds.indices]
     weights = _compute_class_weights(train_labels, class_weight)
@@ -184,7 +226,9 @@ def train_lora_loop(
 
     zero_shot_summary = None
     if zero_shot_eval:
-        zs_loss, zs_metrics = evaluate_decision_model(model, val_loader, criterion, device)
+        zs_loss, zs_metrics = evaluate_decision_model(
+            model, val_loader, criterion, device, vit_cache=val_vit_cache
+        )
         zero_shot_summary = {
             "val_loss": zs_loss,
             "val_top1_acc": zs_metrics["top1_acc"],
@@ -226,9 +270,23 @@ def train_lora_loop(
                 optimizer.step()
                 scheduler.step()
                 optimizer.zero_grad()
+                opt_step = (step_idx + 1 + grad_accum - 1) // grad_accum
+                if opt_step % 50 == 0 or (step_idx + 1) == len(train_loader):
+                    print(
+                        f"  ep {epoch + 1}/{epochs} step {opt_step}/{steps_per_epoch} "
+                        f"seen={seen}/{len(train_ds)} loss={running_loss / max(seen, 1):.4f} "
+                        f"({time.time() - started:.1f}s)",
+                        flush=True,
+                    )
 
         train_loss = running_loss / max(seen, 1)
-        val_loss, val_metrics = evaluate_decision_model(model, val_loader, criterion, device)
+        if device.type == "mps" and hasattr(torch, "mps"):
+            torch.mps.empty_cache()
+        val_loss, val_metrics = evaluate_decision_model(
+            model, val_loader, criterion, device, vit_cache=val_vit_cache
+        )
+        if device.type == "mps" and hasattr(torch, "mps"):
+            torch.mps.empty_cache()
         current_lr = optimizer.param_groups[0]["lr"]
         row = {
             "epoch": epoch + 1,
@@ -261,6 +319,7 @@ def train_lora_loop(
                     "best_val_loss": float(val_loss),
                     "upscale": upscale,
                     "frame_stack": train_ds.frame_stack,
+                    "input_mode": input_mode,
                 },
             )
         else:
@@ -272,6 +331,7 @@ def train_lora_loop(
     trainable_n, total_n = model.parameter_counts()
     summary = {
         "model_id": model.model_id,
+        "input_mode": input_mode,
         "seed": seed,
         "trainable_params": trainable_n,
         "total_params": total_n,
@@ -293,11 +353,14 @@ def main() -> None:
     parser.add_argument("--train-dir", type=Path, required=True)
     parser.add_argument("--val-dir", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--resume-adapter", type=Path, default=None)
     parser.add_argument("--splits", type=Path, default=Path("splits.json"))
     parser.add_argument("--seed", type=int, default=1907)
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--val-batch-size", type=int, default=None)
     parser.add_argument("--grad-accum", type=int, default=8)
+    parser.add_argument("--neutral-keep-ratio", type=float, default=1.0)
     parser.add_argument("--lr", type=float, default=2e-4)
     parser.add_argument("--weight-decay", type=float, default=0.01)
     parser.add_argument("--warmup-ratio", type=float, default=0.05)
@@ -310,6 +373,7 @@ def main() -> None:
     parser.add_argument("--patience", type=int, default=2)
     parser.add_argument("--data-frac", type=float, default=1.0)
     parser.add_argument("--upscale", type=int, default=2)
+    parser.add_argument("--input-mode", choices=INPUT_MODES, default="pixels")
     parser.add_argument("--zero-shot-eval", action="store_true")
     parser.add_argument("--bf16", action="store_true")
     parser.add_argument("--fp16", action="store_true")
@@ -331,25 +395,46 @@ def main() -> None:
         max_samples=args.max_train_samples,
         seed=args.seed,
         augment=args.augment,
+        input_mode=args.input_mode,
     )
+    if 0.0 < args.neutral_keep_ratio < 1.0:
+        rng_sub = np.random.default_rng(args.seed + 7919)
+        acts_sub = train_ds.actions[train_ds.indices]
+        neut_pos = np.flatnonzero(acts_sub == 0)
+        actv_pos = np.flatnonzero(acts_sub != 0)
+        keep_n = max(1, int(round(len(neut_pos) * args.neutral_keep_ratio)))
+        kept_neut = rng_sub.choice(neut_pos, size=keep_n, replace=False)
+        kept = np.sort(np.concatenate([kept_neut, actv_pos]))
+        train_ds.indices = train_ds.indices[kept]
+        print(
+            f"neutral subsampling ({args.neutral_keep_ratio:.2f}): "
+            f"neutral {len(neut_pos)} -> {len(kept_neut)}, active {len(actv_pos)}, total={len(train_ds)}",
+            flush=True,
+        )
     val_ds = FrameStackDataset(
         args.val_dir,
         max_samples=args.max_val_samples,
         seed=args.seed,
         augment="none",
+        input_mode=args.input_mode,
     )
 
     model, processor = SinglePassQwenDecisionModel.from_pretrained(
         args.model_id,
+        adapter_dir=args.resume_adapter,
         dtype=dtype,
         device_map=device_map,
-        apply_lora=True,
+        apply_lora=(args.resume_adapter is None),
+        adapter_trainable=(args.resume_adapter is not None),
         lora_r=args.lora_r,
         lora_alpha=args.lora_alpha,
         lora_dropout=args.lora_dropout,
     )
     trainable, total = model.parameter_counts()
-    print(f"loaded {args.model_id}: trainable={trainable:,} / total={total:,} ({100.0 * trainable / total:.2f}%)")
+    print(
+        f"loaded {args.model_id} [input_mode={args.input_mode}]: "
+        f"trainable={trainable:,} / total={total:,} ({100.0 * trainable / total:.2f}%)"
+    )
 
     train_lora_loop(
         model,
@@ -359,6 +444,7 @@ def main() -> None:
         out_dir=args.out_dir,
         epochs=args.epochs,
         batch_size=args.batch_size,
+        val_batch_size=args.val_batch_size,
         grad_accum=args.grad_accum,
         lr=args.lr,
         weight_decay=args.weight_decay,
@@ -367,6 +453,7 @@ def main() -> None:
         class_weight=args.class_weight,
         patience=args.patience,
         upscale=args.upscale,
+        input_mode=args.input_mode,
         seed=args.seed,
         zero_shot_eval=args.zero_shot_eval,
     )

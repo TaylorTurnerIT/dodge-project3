@@ -16,8 +16,14 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from generalist.common import FRAME_SIDE, build_decision_messages, frames_to_pil_rgb
-from generalist.model import SinglePassQwenDecisionModel
+from generalist.common import (
+    FRAME_SIDE,
+    INPUT_MODES,
+    build_decision_messages,
+    format_tier3_state,
+    frames_to_pil_rgb,
+)
+from generalist.model import SinglePassQwenDecisionModel, sync_device
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -193,12 +199,18 @@ def _run_bridge_gameplay(
     frame_gap: int,
     upscale: int,
     master_seed: int,
+    input_mode: str = "pixels",
+    eval_batch_size: int = 1,
     model: SinglePassQwenDecisionModel | None = None,
     processor: object | None = None,
 ) -> list[dict]:
+    if input_mode not in INPUT_MODES:
+        raise ValueError(f"input_mode must be one of {INPUT_MODES}, got {input_mode!r}")
     rng = random.Random(master_seed)
-    client = BridgeClient(vlm_bridge)
-    rows: list[dict] = []
+    queue = [(diff, seed) for diff in difficulties for seed in seeds]
+    n_workers = 1 if policy == "random" else max(1, min(int(eval_batch_size), len(queue)))
+    clients = [BridgeClient(vlm_bridge) for _ in range(n_workers)]
+    rows_by_key: dict[tuple[int, int], dict] = {}
     ring_cap = (frame_stack - 1) * frame_gap + 1
     device = None
     if model is not None:
@@ -208,66 +220,243 @@ def _run_bridge_gameplay(
             device = torch.device("cpu")
         model.eval()
 
+    use_vit_cache = (
+        policy != "random"
+        and input_mode in ("pixels", "pixels_state")
+        and model is not None
+        and processor is not None
+        and device is not None
+        and model._inner_multimodal_model() is not None
+    )
+    mm_out_cls = None
+    img_pad_tok: str | None = None
+    img_pad_id: int | None = None
+    n_pad_per_img: int = 0
+    single_grid_thw: torch.Tensor | None = None
+    dummy_imgs = None
+    if use_vit_cache:
+        from transformers.modeling_outputs import BaseModelOutputWithPooling
+
+        assert processor is not None and device is not None
+        mm_out_cls = BaseModelOutputWithPooling
+        dummy_imgs = frames_to_pil_rgb(
+            np.zeros((frame_stack, FRAME_SIDE, FRAME_SIDE), dtype=np.uint8), upscale=upscale
+        )
+        dummy_state_text = (
+            format_tier3_state({"d": 1, "spd": 1.0, "p": [64, 64, 0, 0, 3], "e": [], "r": []})
+            if input_mode == "pixels_state"
+            else None
+        )
+        dummy_prompt = processor.apply_chat_template(
+            build_decision_messages(dummy_imgs, state_text=dummy_state_text, input_mode=input_mode),
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+        full_in = processor(
+            text=[dummy_prompt], images=[dummy_imgs], padding=True, return_tensors="pt"
+        )
+        img_pad_tok = getattr(processor, "image_token", "<|image_pad|>")
+        img_pad_id = int(processor.tokenizer.convert_tokens_to_ids(img_pad_tok))
+        n_pad_per_img = int((full_in["input_ids"][0] == img_pad_id).sum().item()) // frame_stack
+        single_grid_thw = full_in["image_grid_thw"].to(device)
+
+    def _encode_frames_batch(frames_list: list[np.ndarray]) -> list[torch.Tensor]:
+        assert model is not None and processor is not None and device is not None
+        pil_list = [frames_to_pil_rgb(f[None, ...], upscale=upscale)[0] for f in frames_list]
+        enc_in = processor.image_processor(images=pil_list, return_tensors="pt")
+        embs = model.encode_image_features(
+            enc_in["pixel_values"].to(device),
+            enc_in["image_grid_thw"].to(device),
+        )
+        return list(embs)
+
+    def _init_slot(client: BridgeClient, diff: int, seed: int) -> dict:
+        resp = client.send(
+            {
+                "cmd": "reset",
+                "seed": seed,
+                "difficulty": diff,
+                "patterns": patterns,
+                "powerups": powerups,
+            }
+        )
+        slot: dict = {
+            "client": client,
+            "diff": diff,
+            "seed": seed,
+            "resp": resp,
+            "ring": deque(maxlen=ring_cap),
+            "emb_ring": deque(maxlen=ring_cap),
+            "decision_ms_sum": 0.0,
+            "decisions": 0,
+            "needs_encode": False,
+        }
+        if input_mode in ("pixels", "pixels_state"):
+            f0 = _decode_hex_frame(resp["frame_hex"])
+            slot["ring"].append(f0)
+            if use_vit_cache:
+                slot["needs_encode"] = True
+        return slot
+
     try:
-        for diff in difficulties:
-            for seed in seeds:
-                resp = client.send(
-                    {
-                        "cmd": "reset",
-                        "seed": seed,
-                        "difficulty": diff,
-                        "patterns": patterns,
-                        "powerups": powerups,
-                    }
+        q_idx = 0
+        active: list[dict] = []
+        for client in clients:
+            if q_idx < len(queue):
+                diff, seed = queue[q_idx]
+                q_idx += 1
+                active.append(_init_slot(client, diff, seed))
+
+        while active:
+            # Batch-encode any newly reset or newly stepped frames for cached ViT modes.
+            if use_vit_cache:
+                to_enc = [s for s in active if s["needs_encode"]]
+                if to_enc:
+                    t_enc = time.perf_counter()
+                    new_embs = _encode_frames_batch([s["ring"][-1] for s in to_enc])
+                    assert device is not None
+                    sync_device(device)
+                    enc_ms_each = ((time.perf_counter() - t_enc) * 1000.0) / len(to_enc)
+                    for s, emb in zip(to_enc, new_embs):
+                        s["emb_ring"].append(emb)
+                        s["needs_encode"] = False
+                        s["decision_ms_sum"] += enc_ms_each
+
+            t0 = time.perf_counter()
+            if policy == "random":
+                actions = [rng.randrange(9) for _ in active]
+            elif input_mode == "state":
+                assert model is not None and processor is not None and device is not None
+                prompts = [
+                    processor.apply_chat_template(
+                        build_decision_messages(
+                            None,
+                            state_text=format_tier3_state(s["resp"]["state"]),
+                            input_mode="state",
+                        ),
+                        tokenize=False,
+                        add_generation_prompt=True,
+                    )
+                    for s in active
+                ]
+                inputs = processor(text=prompts, padding=True, return_tensors="pt")
+                moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
+                with torch.no_grad():
+                    probs = model.predict_probs(**moved)
+                sync_device(device)
+                actions = [int(a) for a in probs.argmax(dim=-1).cpu().tolist()]
+            elif use_vit_cache and mm_out_cls is not None and single_grid_thw is not None:
+                assert (
+                    model is not None
+                    and processor is not None
+                    and device is not None
+                    and img_pad_tok is not None
+                    and img_pad_id is not None
+                    and dummy_imgs is not None
                 )
-                ring: deque[np.ndarray] = deque(maxlen=ring_cap)
-                ring.append(_decode_hex_frame(resp["frame_hex"]))
-                decision_ms_sum = 0.0
-                decisions = 0
+                prompts = []
+                stacked_embs: list[torch.Tensor] = []
+                for s in active:
+                    er = s["emb_ring"]
+                    idxs = [max(0, len(er) - 1 - k * frame_gap) for k in range(frame_stack - 1, -1, -1)]
+                    stacked_embs.extend(er[i] for i in idxs)
+                    st_txt = (
+                        format_tier3_state(s["resp"]["state"])
+                        if input_mode == "pixels_state"
+                        else None
+                    )
+                    raw_prompt = processor.apply_chat_template(
+                        build_decision_messages(dummy_imgs, state_text=st_txt, input_mode=input_mode),
+                        tokenize=False,
+                        add_generation_prompt=True,
+                    )
+                    prompts.append(raw_prompt.replace(img_pad_tok, img_pad_tok * n_pad_per_img))
+                tok_in = processor.tokenizer(
+                    prompts, padding=True, return_tensors="pt", add_special_tokens=False
+                )
+                input_ids = tok_in["input_ids"].to(device)
+                attn_mask = tok_in["attention_mask"].to(device)
+                mm_types = (input_ids == img_pad_id).to(torch.long)
+                grid_thw = single_grid_thw.repeat(len(active), 1)
+                with torch.no_grad():
+                    probs = model.predict_probs(
+                        input_ids=input_ids,
+                        attention_mask=attn_mask,
+                        mm_token_type_ids=mm_types,
+                        image_grid_thw=grid_thw,
+                        mm_encoder_outputs={"image": mm_out_cls(pooler_output=tuple(stacked_embs))},
+                    )
+                sync_device(device)
+                actions = [int(a) for a in probs.argmax(dim=-1).cpu().tolist()]
+            else:
+                assert model is not None and processor is not None and device is not None
+                prompts = []
+                all_imgs = []
+                for s in active:
+                    ring = s["ring"]
+                    idxs = [max(0, len(ring) - 1 - k * frame_gap) for k in range(frame_stack - 1, -1, -1)]
+                    stack = np.stack([ring[i] for i in idxs], axis=0)
+                    imgs = frames_to_pil_rgb(stack, upscale=upscale)
+                    st_txt = (
+                        format_tier3_state(s["resp"]["state"])
+                        if input_mode == "pixels_state"
+                        else None
+                    )
+                    msgs = build_decision_messages(imgs, state_text=st_txt, input_mode=input_mode)
+                    prompts.append(
+                        processor.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+                    )
+                    all_imgs.append(imgs)
+                inputs = processor(text=prompts, images=all_imgs, padding=True, return_tensors="pt")
+                moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
+                with torch.no_grad():
+                    probs = model.predict_probs(**moved)
+                sync_device(device)
+                actions = [int(a) for a in probs.argmax(dim=-1).cpu().tolist()]
 
-                while not resp["dead"] and int(resp["alive_frames"]) < max_frames:
-                    t0 = time.perf_counter()
-                    if policy == "random":
-                        action = rng.randrange(9)
-                    else:
-                        assert model is not None and processor is not None and device is not None
-                        idxs = [max(0, len(ring) - 1 - k * frame_gap) for k in range(frame_stack - 1, -1, -1)]
-                        stack = np.stack([ring[i] for i in idxs], axis=0)
-                        imgs = frames_to_pil_rgb(stack, upscale=upscale)
-                        msgs = build_decision_messages(imgs)
-                        prompt = processor.apply_chat_template(
-                            msgs, tokenize=False, add_generation_prompt=True
-                        )
-                        inputs = processor(
-                            text=[prompt], images=[imgs], padding=True, return_tensors="pt"
-                        )
-                        moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
-                        with torch.no_grad():
-                            probs = model.predict_probs(**moved)
-                        if device.type == "cuda":
-                            torch.cuda.synchronize(device)
-                        action = int(probs[0].argmax().item())
-                    decision_ms_sum += (time.perf_counter() - t0) * 1000.0
-                    decisions += 1
-
-                    resp = client.send({"cmd": "step", "action": action, "repeat": 1})
-                    ring.append(_decode_hex_frame(resp["frame_hex"]))
-
-                rows.append(
-                    {
-                        "difficulty": diff,
-                        "seed": seed,
+            step_ms_each = ((time.perf_counter() - t0) * 1000.0) / len(active)
+            next_active: list[dict] = []
+            for s, action in zip(active, actions):
+                s["decision_ms_sum"] += step_ms_each
+                s["decisions"] += 1
+                resp = s["client"].send({"cmd": "step", "action": action, "repeat": 1})
+                s["resp"] = resp
+                finished = bool(resp["dead"]) or int(resp["alive_frames"]) >= max_frames
+                if not finished:
+                    if input_mode in ("pixels", "pixels_state"):
+                        s["ring"].append(_decode_hex_frame(resp["frame_hex"]))
+                        if use_vit_cache:
+                            s["needs_encode"] = True
+                    next_active.append(s)
+                else:
+                    row_rec = {
+                        "difficulty": s["diff"],
+                        "seed": s["seed"],
                         "alive_frames": int(resp["alive_frames"]),
                         "dead": bool(resp["dead"]),
                         "capped": (not bool(resp["dead"])) and int(resp["alive_frames"]) >= max_frames,
                         "death_cause": resp.get("death_cause"),
                         "score": resp.get("score"),
-                        "ms_per_decision": decision_ms_sum / max(decisions, 1),
+                        "ms_per_decision": s["decision_ms_sum"] / max(s["decisions"], 1),
                     }
-                )
+                    rows_by_key[(s["diff"], s["seed"])] = row_rec
+                    if policy != "random":
+                        print(
+                            f"  [{policy}/{input_mode}] game {len(rows_by_key)}/{len(queue)} "
+                            f"D{s['diff']} seed={s['seed']}: alive={row_rec['alive_frames']} "
+                            f"dead={row_rec['dead']} ({row_rec['ms_per_decision']:.1f} ms/f)",
+                            flush=True,
+                        )
+                    if q_idx < len(queue):
+                        diff, seed = queue[q_idx]
+                        q_idx += 1
+                        next_active.append(_init_slot(s["client"], diff, seed))
+            active = next_active
     finally:
-        client.close()
-    return rows
+        for client in clients:
+            client.close()
+
+    return [rows_by_key[key] for key in queue]
 
 
 def main() -> None:
@@ -287,6 +476,8 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--max-frames", type=int, default=None)
     parser.add_argument("--upscale", type=int, default=2)
+    parser.add_argument("--input-mode", choices=INPUT_MODES, default="pixels")
+    parser.add_argument("--eval-batch-size", type=int, default=1)
     parser.add_argument("--bf16", action="store_true")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
@@ -295,6 +486,15 @@ def main() -> None:
         raise ValueError(
             "Refusing to run held-out shared_test_seeds without --confirm-final-test."
         )
+    if args.policy == "qwen_lora" and args.adapter_dir is not None:
+        meta_path = args.adapter_dir / "decision_meta.json"
+        if meta_path.exists():
+            saved_mode = json.loads(meta_path.read_text()).get("input_mode")
+            if saved_mode is not None and saved_mode != args.input_mode:
+                raise ValueError(
+                    f"Adapter {args.adapter_dir} was trained with input_mode={saved_mode!r}, "
+                    f"not {args.input_mode!r}"
+                )
 
     torch.set_num_threads(max(1, args.threads))
     splits = json.loads(args.splits.read_text())
@@ -348,6 +548,8 @@ def main() -> None:
             frame_gap=frame_gap,
             upscale=args.upscale,
             master_seed=args.seed,
+            input_mode=args.input_mode,
+            eval_batch_size=args.eval_batch_size,
             model=model,
             processor=processor,
         )
@@ -360,6 +562,8 @@ def main() -> None:
 
     result = {
         "policy": args.policy,
+        "input_mode": args.input_mode if args.policy.startswith("qwen_") else None,
+        "eval_batch_size": args.eval_batch_size if args.policy.startswith("qwen_") else None,
         "split": args.split,
         "seeds": seeds,
         "difficulties": difficulties,

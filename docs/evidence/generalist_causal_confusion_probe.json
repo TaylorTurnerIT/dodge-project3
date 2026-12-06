@@ -1,0 +1,90 @@
+{
+  "frame": 205,
+  "seed": 32001,
+  "difficulty": 1,
+  "nearest_enemy": [
+    57.337,
+    57.337,
+    0.642,
+    0.642,
+    3.0,
+    0,
+    0.8
+  ],
+  "interventions": {
+    "state_lora": {
+      "actual_rest_p64_v0": {
+        "top1": "neutral",
+        "top1_prob": 0.842,
+        "p_neutral": 0.842,
+        "top2": "right",
+        "top2_prob": 0.0446
+      },
+      "intervene_v_pos_x": {
+        "top1": "right",
+        "top1_prob": 0.7078,
+        "p_neutral": 0.09,
+        "top2": "neutral",
+        "top2_prob": 0.09
+      },
+      "intervene_v_neg_x": {
+        "top1": "left",
+        "top1_prob": 0.5778,
+        "p_neutral": 0.1069,
+        "top2": "right",
+        "top2_prob": 0.1289
+      },
+      "intervene_p_offcenter_v0": {
+        "top1": "neutral",
+        "top1_prob": 0.8199,
+        "p_neutral": 0.8199,
+        "top2": "right",
+        "top2_prob": 0.0558
+      },
+      "intervene_p_offcenter_vpos": {
+        "top1": "right",
+        "top1_prob": 0.4119,
+        "p_neutral": 0.0462,
+        "top2": "up",
+        "top2_prob": 0.2831
+      }
+    },
+    "pixels_state_lora": {
+      "actual_rest_p64_v0": {
+        "top1": "neutral",
+        "top1_prob": 0.8629,
+        "p_neutral": 0.8629,
+        "top2": "right",
+        "top2_prob": 0.0518
+      },
+      "intervene_v_pos_x": {
+        "top1": "right",
+        "top1_prob": 0.83,
+        "p_neutral": 0.0365,
+        "top2": "down",
+        "top2_prob": 0.0681
+      },
+      "intervene_v_neg_x": {
+        "top1": "left",
+        "top1_prob": 0.6473,
+        "p_neutral": 0.0773,
+        "top2": "right",
+        "top2_prob": 0.1444
+      },
+      "intervene_p_offcenter_v0": {
+        "top1": "neutral",
+        "top1_prob": 0.875,
+        "p_neutral": 0.875,
+        "top2": "right",
+        "top2_prob": 0.0409
+      },
+      "intervene_p_offcenter_vpos": {
+        "top1": "right",
+        "top1_prob": 0.4282,
+        "p_neutral": 0.031,
+        "top2": "up",
+        "top2_prob": 0.2764
+      }
+    }
+  }
+}

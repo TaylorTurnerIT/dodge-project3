@@ -1,0 +1,575 @@
+{
+  "policy": "qwen_lora",
+  "input_mode": "state",
+  "eval_batch_size": 4,
+  "split": "test",
+  "seeds": [
+    32001,
+    32002,
+    32003,
+    32004,
+    32005,
+    32006,
+    32007,
+    32008,
+    32009,
+    32010,
+    32011,
+    32012,
+    32013,
+    32014,
+    32015,
+    32016
+  ],
+  "difficulties": [
+    1,
+    2,
+    3
+  ],
+  "patterns": true,
+  "powerups": false,
+  "max_frames": 6000,
+  "physics_model": null,
+  "model_id": "Qwen/Qwen3.5-0.8B",
+  "adapter_dir": "generated/qwen35_lora_state",
+  "per_difficulty": {
+    "1": {
+      "games": 16,
+      "mean_frames": 209.0,
+      "q1_frames": 209,
+      "median_frames": 209.0,
+      "min_frames": 209,
+      "max_frames": 209,
+      "deaths": 16,
+      "capped": 0,
+      "mean_ms_per_decision": 86.13597449567308,
+      "death_causes": {
+        "normal_enemy": 16
+      }
+    },
+    "2": {
+      "games": 16,
+      "mean_frames": 187.75,
+      "q1_frames": 187,
+      "median_frames": 187.0,
+      "min_frames": 187,
+      "max_frames": 190,
+      "deaths": 16,
+      "capped": 0,
+      "mean_ms_per_decision": 86.09239591973608,
+      "death_causes": {
+        "normal_enemy": 16
+      }
+    },
+    "3": {
+      "games": 16,
+      "mean_frames": 153.0,
+      "q1_frames": 153,
+      "median_frames": 153.0,
+      "min_frames": 153,
+      "max_frames": 153,
+      "deaths": 16,
+      "capped": 0,
+      "mean_ms_per_decision": 84.2800787009859,
+      "death_causes": {
+        "normal_enemy": 16
+      }
+    }
+  },
+  "overall": {
+    "games": 48,
+    "mean_frames": 183.25,
+    "q1_frames": 153,
+    "median_frames": 187.0,
+    "min_frames": 153,
+    "max_frames": 209,
+    "deaths": 48,
+    "capped": 0,
+    "mean_ms_per_decision": 85.50281637213169,
+    "death_causes": {
+      "normal_enemy": 48
+    }
+  },
+  "rows": [
+    {
+      "difficulty": 1,
+      "seed": 32001,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.76372480570406
+    },
+    {
+      "difficulty": 1,
+      "seed": 32002,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.76372480570406
+    },
+    {
+      "difficulty": 1,
+      "seed": 32003,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.76372480570406
+    },
+    {
+      "difficulty": 1,
+      "seed": 32004,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.76372480570406
+    },
+    {
+      "difficulty": 1,
+      "seed": 32005,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.3162458863198
+    },
+    {
+      "difficulty": 1,
+      "seed": 32006,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.3162458863198
+    },
+    {
+      "difficulty": 1,
+      "seed": 32007,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.3162458863198
+    },
+    {
+      "difficulty": 1,
+      "seed": 32008,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.3162458863198
+    },
+    {
+      "difficulty": 1,
+      "seed": 32009,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.27783086114852
+    },
+    {
+      "difficulty": 1,
+      "seed": 32010,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.27783086114852
+    },
+    {
+      "difficulty": 1,
+      "seed": 32011,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.27783086114852
+    },
+    {
+      "difficulty": 1,
+      "seed": 32012,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.27783086114852
+    },
+    {
+      "difficulty": 1,
+      "seed": 32013,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.18609642951994
+    },
+    {
+      "difficulty": 1,
+      "seed": 32014,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.18609642951994
+    },
+    {
+      "difficulty": 1,
+      "seed": 32015,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.18609642951994
+    },
+    {
+      "difficulty": 1,
+      "seed": 32016,
+      "alive_frames": 209,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.18609642951994
+    },
+    {
+      "difficulty": 2,
+      "seed": 32001,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.1316876092398
+    },
+    {
+      "difficulty": 2,
+      "seed": 32002,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.1316876092398
+    },
+    {
+      "difficulty": 2,
+      "seed": 32003,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.1316876092398
+    },
+    {
+      "difficulty": 2,
+      "seed": 32004,
+      "alive_frames": 190,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 1.0,
+      "ms_per_decision": 85.41810062042858
+    },
+    {
+      "difficulty": 2,
+      "seed": 32005,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.58422522672001
+    },
+    {
+      "difficulty": 2,
+      "seed": 32006,
+      "alive_frames": 190,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 1.0,
+      "ms_per_decision": 85.84252480814887
+    },
+    {
+      "difficulty": 2,
+      "seed": 32007,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.58422522672001
+    },
+    {
+      "difficulty": 2,
+      "seed": 32008,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 85.5628845233599
+    },
+    {
+      "difficulty": 2,
+      "seed": 32009,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.6462992468014
+    },
+    {
+      "difficulty": 2,
+      "seed": 32010,
+      "alive_frames": 190,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 1.0,
+      "ms_per_decision": 86.92533746791433
+    },
+    {
+      "difficulty": 2,
+      "seed": 32011,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.68431681190727
+    },
+    {
+      "difficulty": 2,
+      "seed": 32012,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.68431681190727
+    },
+    {
+      "difficulty": 2,
+      "seed": 32013,
+      "alive_frames": 190,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 1.0,
+      "ms_per_decision": 86.99619097111585
+    },
+    {
+      "difficulty": 2,
+      "seed": 32014,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.71828339101147
+    },
+    {
+      "difficulty": 2,
+      "seed": 32015,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.71828339101147
+    },
+    {
+      "difficulty": 2,
+      "seed": 32016,
+      "alive_frames": 187,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 0.0,
+      "ms_per_decision": 86.71828339101147
+    },
+    {
+      "difficulty": 3,
+      "seed": 32001,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 86.90548830555281
+    },
+    {
+      "difficulty": 3,
+      "seed": 32002,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 86.90548830555281
+    },
+    {
+      "difficulty": 3,
+      "seed": 32003,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 86.90548830555281
+    },
+    {
+      "difficulty": 3,
+      "seed": 32004,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 86.90548830555281
+    },
+    {
+      "difficulty": 3,
+      "seed": 32005,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 81.93913048383472
+    },
+    {
+      "difficulty": 3,
+      "seed": 32006,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 81.93913048383472
+    },
+    {
+      "difficulty": 3,
+      "seed": 32007,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 81.93913048383472
+    },
+    {
+      "difficulty": 3,
+      "seed": 32008,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 81.93913048383472
+    },
+    {
+      "difficulty": 3,
+      "seed": 32009,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 83.60141050013829
+    },
+    {
+      "difficulty": 3,
+      "seed": 32010,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 83.60141050013829
+    },
+    {
+      "difficulty": 3,
+      "seed": 32011,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 83.60141050013829
+    },
+    {
+      "difficulty": 3,
+      "seed": 32012,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 83.60141050013829
+    },
+    {
+      "difficulty": 3,
+      "seed": 32013,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 84.67428551441778
+    },
+    {
+      "difficulty": 3,
+      "seed": 32014,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 84.67428551441778
+    },
+    {
+      "difficulty": 3,
+      "seed": 32015,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 84.67428551441778
+    },
+    {
+      "difficulty": 3,
+      "seed": 32016,
+      "alive_frames": 153,
+      "dead": true,
+      "capped": false,
+      "death_cause": "normal_enemy",
+      "score": 2.0,
+      "ms_per_decision": 84.67428551441778
+    }
+  ]
+}

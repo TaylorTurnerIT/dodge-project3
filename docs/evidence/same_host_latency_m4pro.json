@@ -1,0 +1,42 @@
+{
+  "host": "Apple M4 Pro",
+  "threads": 1,
+  "seeds": [
+    31001,
+    31002,
+    31003
+  ],
+  "difficulties": [
+    1,
+    2,
+    3
+  ],
+  "max_frames": 6000,
+  "models": {
+    "exact_lookahead": {
+      "mean_ms_per_decision": 0.09261432870213564,
+      "fps": 10797.465295204807,
+      "games": 9
+    },
+    "specialist_v1": {
+      "mean_ms_per_decision": 0.20670060955496783,
+      "fps": 4837.9150992976165,
+      "games": 9
+    },
+    "specialist_tier1": {
+      "mean_ms_per_decision": 0.3790943695909206,
+      "fps": 2637.8656087113523,
+      "games": 9
+    },
+    "specialist_tier2_ga_v2": {
+      "mean_ms_per_decision": 0.5533475146663409,
+      "fps": 1807.182599533284,
+      "games": 9
+    },
+    "specialist_tier2_deepsets_v2": {
+      "mean_ms_per_decision": 0.45455020370341287,
+      "fps": 2199.9770143156397,
+      "games": 9
+    }
+  }
+}

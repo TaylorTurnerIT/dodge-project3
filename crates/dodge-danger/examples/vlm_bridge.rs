@@ -8,7 +8,7 @@
 use std::io::{self, BufRead, BufWriter, Write};
 
 use dodge_core::{Action, FRAMEBUFFER_SIZE, NativeConfig, NativeGame};
-use dodge_danger::start_game;
+use dodge_danger::{hnnplan, start_game};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -45,7 +45,12 @@ fn render_hex(game: &NativeGame) -> String {
     out
 }
 
-fn state_json(game: &NativeGame, frame: u32) -> serde_json::Value {
+fn state_json(
+    game: &NativeGame,
+    frame: u32,
+    difficulty: u8,
+    prev_rects: &hnnplan::RectSnapshot,
+) -> serde_json::Value {
     let dead = game.lifecycle().dead;
     let cause = if dead {
         game.death_diagnostic().cause().map(|c| c.as_str())
@@ -60,6 +65,7 @@ fn state_json(game: &NativeGame, frame: u32) -> serde_json::Value {
         "death_cause": cause,
         "score": game.score().to_double(),
         "frame_hex": render_hex(game),
+        "state": hnnplan::tier3_state_json(game, prev_rects, difficulty),
     })
 }
 
@@ -77,7 +83,7 @@ fn run() -> Result<(), String> {
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
 
-    let mut active: Option<(NativeGame, u32)> = None;
+    let mut active: Option<(NativeGame, u32, u8, hnnplan::RectSnapshot)> = None;
 
     for line_res in stdin.lock().lines() {
         let line = line_res.map_err(|e| e.to_string())?;
@@ -118,12 +124,13 @@ fn run() -> Result<(), String> {
                     ..NativeConfig::new(seed)
                 });
                 start_game(&mut game)?;
-                let resp = state_json(&game, 0);
-                active = Some((game, 0));
+                let prev_rects = hnnplan::RectSnapshot::new();
+                let resp = state_json(&game, 0, difficulty, &prev_rects);
+                active = Some((game, 0, difficulty, prev_rects));
                 write_response(&mut out, &resp)?;
             }
             Command::Step { action, repeat } => {
-                let Some((game, frame)) = active.as_mut() else {
+                let Some((game, frame, difficulty, prev_rects)) = active.as_mut() else {
                     write_response(
                         &mut out,
                         &json!({"ok": false, "error": "call reset before step"}),
@@ -146,6 +153,7 @@ fn run() -> Result<(), String> {
                 }
                 if !game.lifecycle().dead {
                     for _ in 0..repeat {
+                        *prev_rects = hnnplan::rect_snapshot(game);
                         let step_res = game
                             .advance_frame_headless(act.mask())
                             .map_err(|e| e.to_string())?;
@@ -155,7 +163,7 @@ fn run() -> Result<(), String> {
                         }
                     }
                 }
-                let resp = state_json(game, *frame);
+                let resp = state_json(game, *frame, *difficulty, prev_rects);
                 write_response(&mut out, &resp)?;
             }
             Command::Quit => {

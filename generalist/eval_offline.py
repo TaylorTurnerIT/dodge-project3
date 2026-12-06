@@ -12,8 +12,8 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from generalist.common import FrameStackDataset, compute_classification_metrics
-from generalist.model import SinglePassQwenDecisionModel, collate_decision_batch
+from generalist.common import INPUT_MODES, FrameStackDataset, compute_classification_metrics
+from generalist.model import SinglePassQwenDecisionModel, collate_decision_batch, sync_device
 
 
 def _guard_test_split(data_dir: Path, splits_path: Path | None, split: str | None, confirm_final_test: bool) -> None:
@@ -38,6 +38,7 @@ def evaluate_model_predictions(
     *,
     batch_size: int = 8,
     upscale: int = 2,
+    input_mode: str = "pixels",
     device: torch.device | None = None,
 ) -> tuple[dict, float]:
     if device is None:
@@ -47,7 +48,7 @@ def evaluate_model_predictions(
             device = torch.device("cpu")
 
     def collate_fn(items: list[dict]):
-        return collate_decision_batch(items, processor, upscale=upscale)
+        return collate_decision_batch(items, processor, upscale=upscale, input_mode=input_mode)
 
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, collate_fn=collate_fn)
     model.eval()
@@ -57,16 +58,21 @@ def evaluate_model_predictions(
     total_n = 0
 
     with torch.no_grad():
-        for inputs, labels in loader:
+        for b_idx, (inputs, labels) in enumerate(loader):
             moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
             t0 = time.perf_counter()
             probs = model.predict_probs(**moved)
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
+            sync_device(device)
             elapsed_ms_total += (time.perf_counter() - t0) * 1000.0
             total_n += int(labels.shape[0])
             all_true.append(labels.numpy())
             all_pred.append(probs.argmax(dim=-1).cpu().numpy())
+            if (b_idx + 1) % 50 == 0 or (b_idx + 1) == len(loader):
+                print(
+                    f"  eval_offline progress: {total_n}/{len(dataset)} "
+                    f"({elapsed_ms_total / max(total_n, 1):.2f} ms/sample)",
+                    flush=True,
+                )
 
     y_true = np.concatenate(all_true) if all_true else np.empty((0,), dtype=np.int64)
     y_pred = np.concatenate(all_pred) if all_pred else np.empty((0,), dtype=np.int64)
@@ -86,6 +92,7 @@ def main() -> None:
     parser.add_argument("--adapter-dir", type=Path, default=None)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--upscale", type=int, default=2)
+    parser.add_argument("--input-mode", choices=INPUT_MODES, default="pixels")
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--bf16", action="store_true")
@@ -95,7 +102,19 @@ def main() -> None:
     torch.set_num_threads(max(1, args.threads))
     _guard_test_split(args.data_dir, args.splits, args.split, args.confirm_final_test)
 
-    dataset = FrameStackDataset(args.data_dir, max_samples=args.max_samples, augment="none")
+    if args.mode == "qwen_lora" and args.adapter_dir is not None:
+        meta_path = args.adapter_dir / "decision_meta.json"
+        if meta_path.exists():
+            saved_mode = json.loads(meta_path.read_text()).get("input_mode")
+            if saved_mode is not None and saved_mode != args.input_mode:
+                raise ValueError(
+                    f"Adapter {args.adapter_dir} was trained with input_mode={saved_mode!r}, "
+                    f"not {args.input_mode!r}"
+                )
+
+    dataset = FrameStackDataset(
+        args.data_dir, max_samples=args.max_samples, augment="none", input_mode=args.input_mode
+    )
     mean_ms: float | None = None
 
     if args.mode == "hnn_recorded":
@@ -119,12 +138,24 @@ def main() -> None:
             apply_lora=False,
         )
         trainable_params, total_params = model.parameter_counts()
+        if args.mode == "qwen_lora" and args.adapter_dir is not None:
+            meta_path = args.adapter_dir / "decision_meta.json"
+            if meta_path.exists():
+                trainable_params = int(json.loads(meta_path.read_text()).get("trainable_params", trainable_params))
+        elif args.mode == "qwen_zeroshot":
+            trainable_params = 0
         metrics, mean_ms = evaluate_model_predictions(
-            model, processor, dataset, batch_size=args.batch_size, upscale=args.upscale
+            model,
+            processor,
+            dataset,
+            batch_size=args.batch_size,
+            upscale=args.upscale,
+            input_mode=args.input_mode,
         )
 
     result = {
         "mode": args.mode,
+        "input_mode": args.input_mode,
         "split": args.split,
         "data_dir": str(args.data_dir),
         "trainable_params": trainable_params,

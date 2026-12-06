@@ -1,0 +1,38 @@
+{
+  "host": "Apple M4 Pro (MPS bf16, B=1 single-stream)",
+  "seeds": [
+    31001
+  ],
+  "difficulties": [
+    1,
+    2,
+    3
+  ],
+  "max_frames": 300,
+  "models": {
+    "qwen_state_zeroshot": {
+      "input_mode": "state",
+      "mean_ms_per_decision": 71.19942118983344,
+      "fps": 14.04505799750504,
+      "games": 3
+    },
+    "qwen_state_lora": {
+      "input_mode": "state",
+      "mean_ms_per_decision": 105.38738400835496,
+      "fps": 9.488801808769837,
+      "games": 3
+    },
+    "qwen_pixels_state_zeroshot": {
+      "input_mode": "pixels_state",
+      "mean_ms_per_decision": 158.7652657788449,
+      "fps": 6.2986069093536425,
+      "games": 3
+    },
+    "qwen_pixels_state_lora": {
+      "input_mode": "pixels_state",
+      "mean_ms_per_decision": 213.09765528271078,
+      "fps": 4.692684199989566,
+      "games": 3
+    }
+  }
+}

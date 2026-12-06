@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from generalist.common import ACTION_LETTERS, build_decision_messages, frames_to_pil_rgb
+from generalist.common import ACTION_LETTERS, INPUT_MODES, build_decision_messages, frames_to_pil_rgb
 
 DEFAULT_LORA_TARGETS = [
     "q_proj",
@@ -21,6 +21,23 @@ DEFAULT_LORA_TARGETS = [
     "up_proj",
     "down_proj",
 ]
+
+
+def resolve_device() -> torch.device:
+    """Return the best available accelerator (`cuda`, `mps`, or `cpu`)."""
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def sync_device(device: torch.device) -> None:
+    """Synchronize asynchronous accelerators for accurate latency timing."""
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+    elif device.type == "mps" and hasattr(torch, "mps"):
+        torch.mps.synchronize()
 
 
 def resolve_action_token_ids(tokenizer: Any, letters: list[str] = ACTION_LETTERS) -> list[int]:
@@ -133,8 +150,64 @@ class SinglePassQwenDecisionModel(nn.Module):
         trainable = sum(p.numel() for p in self.backbone.parameters() if p.requires_grad)
         return int(trainable), int(total)
 
+    def _inner_multimodal_model(self) -> nn.Module | None:
+        """Return inner Qwen3_5Model to bypass full-vocab lm_head GEMM while preserving LoRA layers."""
+        root = self.backbone
+        if hasattr(root, "base_model") and hasattr(root.base_model, "model"):
+            root = root.base_model.model
+        inner = getattr(root, "model", None)
+        if inner is not None and hasattr(inner, "language_model") and hasattr(inner, "get_image_features"):
+            return inner
+        return None
+
+    def vision_is_frozen(self) -> bool:
+        inner = self._inner_multimodal_model()
+        if inner is None or not hasattr(inner, "visual"):
+            return False
+        return not any(p.requires_grad for p in inner.visual.parameters())
+
+    @torch.no_grad()
+    def encode_image_features(
+        self,
+        pixel_values: torch.Tensor,
+        image_grid_thw: torch.Tensor,
+    ) -> tuple[torch.Tensor, ...]:
+        """Run frozen visual encoder once and return per-image pooled embeddings."""
+        inner = self._inner_multimodal_model()
+        if inner is None:
+            raise RuntimeError("Backbone does not expose inner multimodal get_image_features")
+        out = inner.get_image_features(pixel_values=pixel_values, image_grid_thw=image_grid_thw)
+        return tuple(out.pooler_output)
+
     def forward(self, **model_inputs) -> torch.Tensor:
         """Return `[B, 9]` logits for A..I from the final non-padding token slot."""
+        inner = self._inner_multimodal_model()
+        head = self.backbone.get_output_embeddings() if hasattr(self.backbone, "get_output_embeddings") else None
+
+        if inner is not None and head is not None and hasattr(head, "weight"):
+            outputs = inner(
+                **model_inputs,
+                output_hidden_states=False,
+                use_cache=False,
+                return_dict=True,
+            )
+            last_layer = outputs.last_hidden_state
+            batch_size, seq_len, _ = last_layer.shape
+            device = last_layer.device
+            mask = model_inputs.get("attention_mask")
+            if mask is not None:
+                mask_long = mask.to(device=device, dtype=torch.long)
+                positions = torch.arange(seq_len, device=device).unsqueeze(0)
+                last_idx = (mask_long * positions).argmax(dim=1)
+            else:
+                last_idx = torch.full((batch_size,), seq_len - 1, dtype=torch.long, device=device)
+            batch_rows = torch.arange(batch_size, device=device)
+            token_ids = self.action_token_tensor.to(device=device)
+            final_hidden = last_layer[batch_rows, last_idx]
+            proj_weight = head.weight[token_ids]
+            proj_bias = head.bias[token_ids] if getattr(head, "bias", None) is not None else None
+            return F.linear(final_hidden, proj_weight, proj_bias)
+
         outputs = self.backbone(
             **model_inputs,
             output_hidden_states=True,
@@ -143,7 +216,6 @@ class SinglePassQwenDecisionModel(nn.Module):
         )
 
         hidden_states = getattr(outputs, "hidden_states", None)
-        head = self.backbone.get_output_embeddings() if hasattr(self.backbone, "get_output_embeddings") else None
 
         if hidden_states is not None:
             last_layer = hidden_states[-1]
@@ -203,6 +275,7 @@ class SinglePassQwenDecisionModel(nn.Module):
         dtype: torch.dtype | None = None,
         device_map: str | None = None,
         apply_lora: bool = False,
+        adapter_trainable: bool = False,
         lora_r: int = 16,
         lora_alpha: int = 32,
         lora_dropout: float = 0.05,
@@ -211,7 +284,9 @@ class SinglePassQwenDecisionModel(nn.Module):
         if adapter_dir is not None:
             from peft import PeftModel
 
-            backbone = PeftModel.from_pretrained(base, str(adapter_dir), is_trainable=False)
+            backbone = PeftModel.from_pretrained(
+                base, str(adapter_dir), is_trainable=adapter_trainable
+            )
         elif apply_lora:
             backbone = apply_lora_to_backbone(
                 base, r=lora_r, lora_alpha=lora_alpha, lora_dropout=lora_dropout
@@ -220,6 +295,10 @@ class SinglePassQwenDecisionModel(nn.Module):
             backbone = base
         tokenizer = getattr(processor, "tokenizer", processor)
         decision_model = cls(backbone, tokenizer, model_id=model_id)
+        if device_map is None:
+            dev = resolve_device()
+            if dev.type != "cpu":
+                decision_model.to(dev)
         return decision_model, processor
 
 
@@ -228,26 +307,41 @@ def collate_decision_batch(
     processor: Any,
     *,
     upscale: int = 2,
+    input_mode: str = "pixels",
 ) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
-    """Convert raw `[3, 128, 128]` frame stacks into processor tensors and label tensor."""
+    """Convert raw samples into processor tensors and label tensor for pixels, state, or pixels_state."""
+    if input_mode not in INPUT_MODES:
+        raise ValueError(f"input_mode must be one of {INPUT_MODES}, got {input_mode!r}")
+
     texts: list[str] = []
     all_images: list[list[Any]] = []
     labels: list[int] = []
 
     for item in batch:
-        imgs = frames_to_pil_rgb(item["frames"], upscale=upscale)
-        msgs = build_decision_messages(imgs)
+        state_text = item.get("state_text")
+        if input_mode == "state":
+            msgs = build_decision_messages(None, state_text=state_text, input_mode="state")
+        else:
+            imgs = frames_to_pil_rgb(item["frames"], upscale=upscale)
+            msgs = build_decision_messages(imgs, state_text=state_text, input_mode=input_mode)
+            all_images.append(imgs)
         prompt_text = processor.apply_chat_template(
             msgs, tokenize=False, add_generation_prompt=True
         )
         texts.append(prompt_text)
-        all_images.append(imgs)
         labels.append(int(item["label"]))
 
-    inputs = processor(
-        text=texts,
-        images=all_images,
-        padding=True,
-        return_tensors="pt",
-    )
+    if input_mode == "state":
+        inputs = processor(
+            text=texts,
+            padding=True,
+            return_tensors="pt",
+        )
+    else:
+        inputs = processor(
+            text=texts,
+            images=all_images,
+            padding=True,
+            return_tensors="pt",
+        )
     return dict(inputs), torch.tensor(labels, dtype=torch.long)

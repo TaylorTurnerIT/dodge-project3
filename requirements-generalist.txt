@@ -5,4 +5,5 @@ peft>=0.14.0
 qwen-vl-utils>=0.0.10
 safetensors>=0.4.5
 scikit-learn>=1.5.0
+torchvision>=0.21.0
 transformers>=5.19.0

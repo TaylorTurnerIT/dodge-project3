@@ -1,0 +1,53 @@
+{
+  "model_id": "Qwen/Qwen3.5-0.8B",
+  "input_mode": "pixels_state",
+  "seed": 1907,
+  "trainable_params": 6389760,
+  "total_params": 859375680,
+  "train_samples": 6207,
+  "val_samples": 1200,
+  "elapsed_sec_ep1_to_3": 12345.4,
+  "best_epoch": 3,
+  "note": "Epochs 1-3 completed and saved best_epoch=3 checkpoint; epoch 4 interrupted at step ~50/194 by host restart.",
+  "host": "Apple M4 Pro (MPS bf16, torch 2.15.0)",
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "batch_size": 4,
+  "grad_accum": 8,
+  "neutral_keep_ratio": 0.18,
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.000179,
+      "train_loss": 1.7194,
+      "val_loss": 0.9463,
+      "val_top1_acc": 0.6808,
+      "val_macro_f1": 0.2044
+    },
+    {
+      "epoch": 2,
+      "lr": 0.000108,
+      "train_loss": 1.3812,
+      "val_loss": 0.9093,
+      "val_top1_acc": 0.7333,
+      "val_macro_f1": 0.2798
+    },
+    {
+      "epoch": 3,
+      "lr": 3.2e-05,
+      "train_loss": 1.279,
+      "val_loss": 0.8390175102154414,
+      "val_top1_acc": 0.7658333333333334,
+      "val_macro_f1": 0.3869907134073836
+    }
+  ],
+  "test_zero_shot": {
+    "top1_acc": 0.030833333333333334,
+    "macro_f1": 0.0066486972147349515
+  },
+  "test_lora": {
+    "top1_acc": 0.8175,
+    "macro_f1": 0.31068374336851856
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "model_id": "Qwen/Qwen3.5-0.8B",
+  "input_mode": "state",
+  "seed": 1907,
+  "trainable_params": 6389760,
+  "total_params": 859375680,
+  "train_samples": 7242,
+  "val_samples": 1200,
+  "elapsed_sec": 10914.744,
+  "best_epoch": 3,
+  "zero_shot": null,
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.00017884339054903512,
+      "train_loss": 1.6328535687483927,
+      "val_loss": 0.9633439244826635,
+      "val_top1_acc": 0.7308333333333333,
+      "val_macro_f1": 0.19750311792779712
+    },
+    {
+      "epoch": 2,
+      "lr": 0.00010818155565775443,
+      "train_loss": 1.3717227918696449,
+      "val_loss": 0.8793625819683075,
+      "val_top1_acc": 0.7258333333333333,
+      "val_macro_f1": 0.2567154904874204
+    },
+    {
+      "epoch": 3,
+      "lr": 3.224365552132935e-05,
+      "train_loss": 1.2728784673123754,
+      "val_loss": 0.8151210680603981,
+      "val_top1_acc": 0.775,
+      "val_macro_f1": 0.33733694090539096
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0,
+      "train_loss": 1.2124289782608257,
+      "val_loss": 0.8176746732989947,
+      "val_top1_acc": 0.7683333333333333,
+      "val_macro_f1": 0.30345480099605865
+    }
+  ],
+  "host": "Apple M4 Pro (MPS bf16, torch 2.15.0)",
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "batch_size": 4,
+  "grad_accum": 8,
+  "neutral_keep_ratio": 0.18,
+  "test_zero_shot": {
+    "top1_acc": 0.03180555555555555,
+    "macro_f1": 0.012494588926107492
+  },
+  "test_lora": {
+    "top1_acc": 0.8291666666666667,
+    "macro_f1": 0.3354148341391976
+  }
+}
