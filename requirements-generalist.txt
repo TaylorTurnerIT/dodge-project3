@@ -1,9 +1,19 @@
-# Additional dependencies for training and evaluating the Qwen/Qwen3.5-0.8B generalist on HPC GPU nodes.
-# Install after requirements.txt: pip install -r requirements.txt -r requirements-generalist.txt
-accelerate>=1.0.0
-peft>=0.14.0
-qwen-vl-utils>=0.0.10
-safetensors>=0.4.5
-scikit-learn>=1.5.0
-torchvision>=0.21.0
-transformers>=5.19.0
+# Standalone generalist dependencies for Qwen/Qwen3.5-0.8B (Apple M4 Pro MPS)
+# and Qwen/Qwen3.5-9B (NVIDIA A100 CUDA). Create a dedicated venv so PyTorch
+# 2.14+/2.15+ does not conflict with requirements.txt (torch==2.6.0):
+#
+#   uv venv --python 3.12 .venv-generalist
+#   uv pip install --python .venv-generalist/bin/python -r requirements-generalist.txt
+#
+# On NVIDIA CUDA nodes (A100), install torch==2.14.1+cu126 (from the PyTorch
+# cu126 index) plus flash-linear-attention==0.6.1 with USE_HUB_KERNELS=NO.
+# On Apple Silicon MPS, install torch==2.15.0 and torchvision==0.29.2.
+accelerate==1.12.0
+matplotlib==3.11.2
+numpy==2.1.3
+peft==0.22.0
+pillow==13.0.0
+safetensors==0.7.0
+torch==2.15.0
+torchvision==0.29.2
+transformers==5.26.0

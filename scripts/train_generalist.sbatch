@@ -6,8 +6,7 @@
 #SBATCH --mem=32G
 set -euo pipefail
 ROOT="${SLURM_SUBMIT_DIR:?submit from the repository root}"
-SEED="${1:?usage: sbatch -A <account> scripts/train_generalist.sbatch SEED [DATA_FRAC]}"
-DATA_FRAC="${2:-1.0}"
+SEED="${1:?usage: sbatch -A <account> scripts/train_generalist.sbatch SEED}"
 cd "$ROOT"
 
 if [ -d ".venv" ]; then

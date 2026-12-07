@@ -12,6 +12,7 @@ if [ -d ".venv" ]; then
   . .venv/bin/activate
 fi
 
+mkdir -p generated
 cargo build --release -p dodge-danger --bin dodge-danger --example fidelity --example validate_field
 target/release/examples/fidelity models/specialist_hnn_events.json 1 120 "$SEED" > generated/fidelity_seed.jsonl
 python hnn/fidelity.py generated/fidelity_seed.jsonl --json-out generated/fidelity_seed.json
