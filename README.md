@@ -341,6 +341,7 @@ All underlying Python and Rust commands were executed verbatim during training a
 
 ## Attribution, Licensing, and Background
 
+- **Funding acknowledgment:** This work is partially supported by the NSF Research Traineeship (NRT) grant # 2346001 at Tennessee Tech University.
 - **Game cartridge and license:** Artridge's *Dodge* ([`assets/dodge.p8`](assets/dodge.p8), [artridge.itch.io/dodge](https://artridge.itch.io/dodge)), licensed under **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)** (see [`LICENSE`](LICENSE), which governs the cartridge and derivative game assets).
 - **Engine and environment provenance:** Deterministic Rust engine derived from `dodge-native` (`c3996205`). [`crates/dodge-rl-env`](crates/dodge-rl-env) retains Lucas Starkey's (`LaunchSpark/DodgeAI`) `VelocityFlow` layout and `death_cause` conventions with attribution; all LaunchSpark PPO training, policy, and dashboard code is excluded from this submission tree.
 - **Foundation models:** `Qwen/Qwen3.5-0.8B` and `Qwen/Qwen3.5-9B` by the Qwen Team (Alibaba Cloud), licensed under **Apache 2.0**.
