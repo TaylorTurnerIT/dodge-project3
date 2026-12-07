@@ -16,6 +16,7 @@ const DEFAULT_HEAT_EVERY: u32 = 10;
 #[derive(Debug)]
 struct Options {
     config: DangerConfig,
+    difficulties: Option<Vec<u8>>,
     policy: PolicyKind,
     output: Option<PathBuf>,
     compare: bool,
@@ -51,30 +52,73 @@ fn run() -> Result<(), String> {
 
     if options.survival {
         let threads = dodge_danger::worker_threads();
-        let rows = dodge_danger::survival_parallel(
+        let difficulties = options
+            .difficulties
+            .clone()
+            .unwrap_or_else(|| vec![options.config.difficulty]);
+        let seed_list: Vec<u32> = (0..options.seeds)
+            .map(|offset| options.config.seed.wrapping_add(offset))
+            .collect();
+        let rows = dodge_danger::survival_parallel_detailed(
             &options.config,
             options.policy,
-            options.seeds,
+            &difficulties,
+            &seed_list,
             threads,
         )?;
-        let total: u64 = rows.iter().map(|row| u64::from(row.1)).sum();
-        let died = rows.iter().filter(|row| row.2).count();
-        let worst = rows.iter().map(|row| row.1).min().unwrap_or(0);
-        if std::env::var("HNN_SURVIVAL_ROWS").ok().as_deref() == Some("1") {
-            for (seed, frames, dead) in &rows {
-                println!("survival_seed {seed} {frames} {}", u8::from(*dead));
+        let print_rows = std::env::var("HNN_SURVIVAL_ROWS").ok().as_deref() == Some("1");
+        let print_detail = std::env::var("HNN_SURVIVAL_DETAIL").ok().as_deref() == Some("1");
+        if print_rows {
+            for row in &rows {
+                println!(
+                    "survival_seed {} {} {}",
+                    row.seed,
+                    row.survival_frames,
+                    u8::from(row.dead)
+                );
             }
         }
-        println!(
-            "{} D{}: mean {:.0} frames, min {}, died {}/{} (cap {})",
-            options.policy.name(),
-            options.config.difficulty,
-            total as f64 / rows.len().max(1) as f64,
-            worst,
-            died,
-            rows.len(),
-            options.config.max_frames
-        );
+        if print_detail {
+            for row in &rows {
+                let cause = row.death_cause.unwrap_or("none");
+                let sat = row
+                    .max_difficulty_frame
+                    .map_or_else(|| "-1".to_owned(), |f| f.to_string());
+                println!(
+                    "survival_detail {} {} {} {} {:.2} {} {} {:.4} {:.4}",
+                    row.difficulty,
+                    row.seed,
+                    row.survival_frames,
+                    u8::from(row.dead),
+                    row.score,
+                    cause,
+                    sat,
+                    row.end_speed,
+                    row.end_enemy_est
+                );
+            }
+        }
+        let cap_label = if options.config.max_frames == 0 {
+            "uncapped".to_owned()
+        } else {
+            format!("cap {}", options.config.max_frames)
+        };
+        for &diff in &difficulties {
+            let group: Vec<_> = rows.iter().filter(|r| r.difficulty == diff).collect();
+            let total: u64 = group.iter().map(|r| u64::from(r.survival_frames)).sum();
+            let died = group.iter().filter(|r| r.dead).count();
+            let worst = group.iter().map(|r| r.survival_frames).min().unwrap_or(0);
+            println!(
+                "{} D{}: mean {:.0} frames, min {}, died {}/{} ({})",
+                options.policy.name(),
+                diff,
+                total as f64 / group.len().max(1) as f64,
+                worst,
+                died,
+                group.len(),
+                cap_label
+            );
+        }
         if dodge_danger::observe::enabled() {
             dodge_danger::observe::report();
         }
@@ -279,6 +323,7 @@ where
 {
     let mut values = arguments.into_iter();
     let mut config = DangerConfig::default();
+    let mut difficulties: Option<Vec<u8>> = None;
     let mut policy = PolicyKind::Lookahead;
     let mut output = None;
     let mut compare = false;
@@ -296,6 +341,22 @@ where
                 let value = parse_u32(&next_value(&mut values, "--difficulty")?, "difficulty")?;
                 config.difficulty =
                     u8::try_from(value).map_err(|_| "difficulty must be 1, 2, or 3".to_owned())?;
+            }
+            "--difficulties" => {
+                let raw = next_value(&mut values, "--difficulties")?;
+                let mut list = Vec::new();
+                for part in raw.split(',') {
+                    let value = parse_u32(part.trim(), "difficulties")?;
+                    let diff = u8::try_from(value)
+                        .ok()
+                        .filter(|&d| (1..=3).contains(&d))
+                        .ok_or_else(|| "difficulties must contain 1, 2, or 3".to_owned())?;
+                    list.push(diff);
+                }
+                if list.is_empty() {
+                    return Err("difficulties must not be empty".to_owned());
+                }
+                difficulties = Some(list);
             }
             "--frames" => {
                 config.max_frames = parse_u32(&next_value(&mut values, "--frames")?, "frames")?;
@@ -364,13 +425,18 @@ where
         }
     }
 
-    config.validate()?;
+    if survival {
+        config.validate_allow_uncapped()?;
+    } else {
+        config.validate()?;
+    }
     if seeds == 0 {
         return Err("seeds must be greater than zero".to_owned());
     }
 
     Ok(Options {
         config,
+        difficulties,
         policy,
         output,
         compare,

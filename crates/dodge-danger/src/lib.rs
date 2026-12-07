@@ -15,7 +15,10 @@ pub mod landscape;
 pub mod learned;
 pub mod observe;
 
-use dodge_core::{Action, BUTTON_X_MASK, EnemyState, Mode, NativeConfig, NativeGame, PlayerState};
+use dodge_core::{
+    Action, BUTTON_X_MASK, DeathCause, EnemyState, Mode, NativeConfig, NativeGame, PicoFixed,
+    PlayerState,
+};
 pub use landscape::LandscapeParams;
 use serde::Serialize;
 
@@ -153,14 +156,19 @@ impl Default for DangerConfig {
 
 impl DangerConfig {
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_allow_uncapped()?;
+        if self.max_frames == 0 {
+            return Err("max_frames must be greater than zero".to_owned());
+        }
+        Ok(())
+    }
+
+    pub fn validate_allow_uncapped(&self) -> Result<(), String> {
         if self.difficulty == 0 || self.difficulty > 3 {
             return Err("difficulty must be 1, 2, or 3".to_owned());
         }
         if !(0.0..=1.0).contains(&self.epsilon) {
             return Err("epsilon must be from 0 to 1".to_owned());
-        }
-        if self.max_frames == 0 {
-            return Err("max_frames must be greater than zero".to_owned());
         }
         if self.horizon == 0 || self.horizon > 120 {
             return Err("horizon must be from 1 to 120".to_owned());
@@ -415,11 +423,72 @@ pub fn trace_meta(config: &DangerConfig, policy: PolicyKind) -> TraceMeta {
     }
 }
 
+/// Detailed outcome of one headless survival game.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SurvivalRow {
+    pub difficulty: u8,
+    pub seed: u32,
+    pub survival_frames: u32,
+    pub dead: bool,
+    pub score: f32,
+    pub death_cause: Option<&'static str>,
+    pub max_difficulty_frame: Option<u32>,
+    pub end_speed: f32,
+    pub end_enemy_est: f32,
+}
+
 struct DriveEnd {
     survival_frames: u32,
     dead: bool,
     score: f32,
     frames_run: u32,
+    death_cause: Option<&'static str>,
+    max_difficulty_frame: Option<u32>,
+    end_speed: f32,
+    end_enemy_est: f32,
+}
+
+fn pico_lerp_fixed(position: PicoFixed, target: PicoFixed, percentage: PicoFixed) -> PicoFixed {
+    PicoFixed::ONE
+        .sub(percentage)
+        .mul_fixed(position)
+        .add(percentage.mul_fixed(target))
+}
+
+fn fixed_point_limit(mut value: PicoFixed, target: PicoFixed, step: PicoFixed) -> PicoFixed {
+    for _ in 0..100_000 {
+        let next = pico_lerp_fixed(value, target, step);
+        if next == value {
+            break;
+        }
+        value = next;
+    }
+    value
+}
+
+/// Exact Q16.16 fixed-point saturation values for `(speed, enemy_est, bounce_cap_static, bounce_cap_moving)`
+/// on `difficulty` under `powerups` (`half = !powerups` for uncontrolled shatter kills).
+pub fn difficulty_saturation_fixed(game: &NativeGame, difficulty: u8, powerups: bool) -> [PicoFixed; 4] {
+    let [speed_tgt, est_tgt, static_tgt, moving_tgt] = game.difficulty_targets();
+    let (spd_raw, est_raw, bs_raw, bm_raw) = match difficulty.clamp(1, 3) {
+        1 => (131_i32, 327_i32, 32_i32, 85_i32),
+        2 => (452_i32, 655_i32, 1_245_i32, 1_245_i32),
+        _ => (1_835_i32, 1_310_i32, 1_572_i32, 1_572_i32),
+    };
+    let step = |raw: i32| {
+        if powerups {
+            PicoFixed::from_raw(raw)
+        } else {
+            PicoFixed::from_raw(raw / 2)
+        }
+    };
+    let view = game.privileged_view();
+    [
+        fixed_point_limit(view.speed, speed_tgt, step(spd_raw)),
+        fixed_point_limit(view.enemy_est, est_tgt, step(est_raw)),
+        fixed_point_limit(game.bounce_cap_static(), static_tgt, step(bs_raw)),
+        fixed_point_limit(game.bounce_cap_moving(), moving_tgt, step(bm_raw)),
+    ]
 }
 
 /// The shared run loop. `limit` is a frame cap, or `None` to run until death.
@@ -438,6 +507,10 @@ fn drive(
     };
     let mut game = NativeGame::new(native_config);
     start_game(&mut game)?;
+    let [sat_speed, sat_est, sat_bs, sat_bm] =
+        difficulty_saturation_fixed(&game, config.difficulty, config.powerups);
+    let endgame_score = PicoFixed::from_int(200);
+    let mut max_difficulty_frame: Option<u32> = None;
 
     let mut rng = PrivateRng::new(config.seed);
     let mut previous = Action::Neutral;
@@ -589,48 +662,94 @@ fn drive(
         let result = game
             .advance_frame_headless(played.mask())
             .map_err(|error| format!("frame {frame}: {error}"))?;
+        if max_difficulty_frame.is_none()
+            && game.score() >= endgame_score
+            && game.privileged_view().speed >= sat_speed
+            && game.privileged_view().enemy_est <= sat_est
+            && game.bounce_cap_static() <= sat_bs
+            && game.bounce_cap_moving() <= sat_bm
+        {
+            max_difficulty_frame = Some(game.survival_frames());
+        }
         if result.dead {
             break;
         }
         frame = frame.saturating_add(1);
     }
 
+    let end_view = game.privileged_view();
     Ok(DriveEnd {
         survival_frames: game.survival_frames(),
         dead: game.lifecycle().dead,
         score: game.score().to_f32(),
         frames_run,
+        death_cause: game.death_diagnostic().cause().map(DeathCause::as_str),
+        max_difficulty_frame,
+        end_speed: end_view.speed.to_f32(),
+        end_enemy_est: end_view.enemy_est.to_f32(),
     })
 }
 
-/// Play `seeds` consecutive games with one policy on `threads` threads.
-/// Returns `(seed, survival frames, died)` sorted by seed.
-pub fn survival_parallel(
+/// Play all `(difficulty, seed)` games with one policy across a shared thread pool.
+/// When `config.max_frames == 0`, every game runs uncapped until death.
+/// Returns rows sorted by `(difficulty, seed)`.
+pub fn survival_parallel_detailed(
     config: &DangerConfig,
     policy: PolicyKind,
-    seeds: u32,
+    difficulties: &[u8],
+    seeds: &[u32],
     threads: usize,
-) -> Result<Vec<(u32, u32, bool)>, String> {
+) -> Result<Vec<SurvivalRow>, String> {
     use std::sync::Mutex;
-    use std::sync::atomic::{AtomicU32, Ordering};
-    config.validate()?;
-    let next = AtomicU32::new(0);
-    let results: Mutex<Vec<(u32, u32, bool)>> = Mutex::new(Vec::new());
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    config.validate_allow_uncapped()?;
+    if difficulties.is_empty() {
+        return Err("difficulties must not be empty".to_owned());
+    }
+    for &diff in difficulties {
+        if diff == 0 || diff > 3 {
+            return Err("difficulty must be 1, 2, or 3".to_owned());
+        }
+    }
+    if seeds.is_empty() {
+        return Err("seeds must not be empty".to_owned());
+    }
+    let limit = (config.max_frames > 0).then_some(config.max_frames);
+    // Interleave difficulties across seeds so long-running D1/D3 outliers start immediately.
+    let mut jobs = Vec::with_capacity(difficulties.len() * seeds.len());
+    for &seed in seeds {
+        for &diff in difficulties {
+            jobs.push((diff, seed));
+        }
+    }
+    let next = AtomicUsize::new(0);
+    let results: Mutex<Vec<SurvivalRow>> = Mutex::new(Vec::with_capacity(jobs.len()));
     let failure: Mutex<Option<String>> = Mutex::new(None);
     std::thread::scope(|scope| {
         for _ in 0..threads.max(1) {
             scope.spawn(|| {
                 loop {
-                    let offset = next.fetch_add(1, Ordering::Relaxed);
-                    if offset >= seeds {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&(difficulty, seed)) = jobs.get(index) else {
                         return;
-                    }
+                    };
                     let mut local = *config;
-                    local.seed = config.seed.wrapping_add(offset);
-                    match run_episode(&local, policy, false) {
-                        Ok(episode) => {
+                    local.difficulty = difficulty;
+                    local.seed = seed;
+                    match drive(&local, policy, limit, None) {
+                        Ok(end) => {
                             if let Ok(mut list) = results.lock() {
-                                list.push((local.seed, episode.survival_frames, episode.dead));
+                                list.push(SurvivalRow {
+                                    difficulty,
+                                    seed,
+                                    survival_frames: end.survival_frames,
+                                    dead: end.dead,
+                                    score: end.score,
+                                    death_cause: end.death_cause,
+                                    max_difficulty_frame: end.max_difficulty_frame,
+                                    end_speed: end.end_speed,
+                                    end_enemy_est: end.end_enemy_est,
+                                });
                             }
                         }
                         Err(error) => {
@@ -650,6 +769,28 @@ pub fn survival_parallel(
         return Err(error);
     }
     let mut list = results.into_inner().map_err(|_| "poisoned".to_owned())?;
+    list.sort_unstable_by_key(|row| (row.difficulty, row.seed));
+    Ok(list)
+}
+
+/// Play `seeds` consecutive games with one policy on `threads` threads.
+/// Returns `(seed, survival frames, died)` sorted by seed.
+/// When `config.max_frames == 0`, runs uncapped until death.
+pub fn survival_parallel(
+    config: &DangerConfig,
+    policy: PolicyKind,
+    seeds: u32,
+    threads: usize,
+) -> Result<Vec<(u32, u32, bool)>, String> {
+    let seed_list: Vec<u32> = (0..seeds)
+        .map(|offset| config.seed.wrapping_add(offset))
+        .collect();
+    let rows =
+        survival_parallel_detailed(config, policy, &[config.difficulty], &seed_list, threads)?;
+    let mut list: Vec<(u32, u32, bool)> = rows
+        .into_iter()
+        .map(|row| (row.seed, row.survival_frames, row.dead))
+        .collect();
     list.sort_unstable();
     Ok(list)
 }
@@ -1822,6 +1963,53 @@ mod tests {
                 .as_ref()
                 .is_some_and(|costs| costs.len() == 9 && costs.iter().all(|c| c.is_finite()))
         }));
+    }
+
+    #[test]
+    fn uncapped_survival_detailed_records_death_cause_and_saturation() {
+        let config = DangerConfig {
+            max_frames: 0,
+            patterns: true,
+            powerups: false,
+            ..DangerConfig::default()
+        };
+        assert!(config.validate().is_err());
+        assert!(config.validate_allow_uncapped().is_ok());
+
+        let rows =
+            survival_parallel_detailed(&config, PolicyKind::Random, &[1, 3], &[32001, 32002], 2)
+                .expect("uncapped random survival");
+        assert_eq!(rows.len(), 4);
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r.difficulty, r.seed))
+                .collect::<Vec<_>>(),
+            vec![(1, 32001), (1, 32002), (3, 32001), (3, 32002)]
+        );
+        for row in &rows {
+            assert!(row.dead);
+            assert!(row.survival_frames > 0);
+            assert!(row.death_cause.is_some());
+            assert!(row.max_difficulty_frame.is_none());
+        }
+
+        // Verify fixed-point saturation targets match monotonic expectations per difficulty.
+        for diff in [1_u8, 2, 3] {
+            let mut game = NativeGame::new(NativeConfig {
+                seed: 32001,
+                difficulty: diff,
+                patterns_enabled: true,
+                powerups_enabled: false,
+                ..NativeConfig::new(32001)
+            });
+            start_game(&mut game).expect("start");
+            let [sat_spd, sat_est, sat_bs, sat_bm] =
+                difficulty_saturation_fixed(&game, diff, false);
+            assert!(sat_spd.to_f32() > 2.98 && sat_spd.to_f32() <= 3.0);
+            assert!(sat_est.to_f32() >= 0.21 && sat_est.to_f32() <= 0.221);
+            assert!(sat_bs.to_f32() >= 0.39 && sat_bs.to_f32() <= 0.451);
+            assert!(sat_bm.to_f32() >= 0.39 && sat_bm.to_f32() <= 0.451);
+        }
     }
 }
 

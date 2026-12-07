@@ -158,7 +158,7 @@
     ],
     "patterns": true,
     "powerups": false,
-    "max_frames": 6000,
+    "max_frames": null,
     "decision_every": 1,
     "frame_stack": 3,
     "frame_gap": 2
