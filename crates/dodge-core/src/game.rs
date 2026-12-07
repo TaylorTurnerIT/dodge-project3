@@ -62,6 +62,13 @@ const DIFFICULTY_CURVES: [DifficultyCurve; 3] = [
     },
 ];
 
+#[derive(Clone, Copy, Default)]
+struct FrameAblation {
+    suppress_spawns: bool,
+    suppress_new_patterns: bool,
+    nostop_hit: bool,
+}
+
 /// Result of one native simulation frame and its canonical observation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FrameResult {
@@ -486,23 +493,94 @@ impl NativeGame {
         input_mask: u8,
         post_frame_mask: u8,
     ) -> Result<HeadlessResult, CoreError> {
+        let (result, _) = self.advance_frame_headless_inner(
+            input_mask,
+            post_frame_mask,
+            FrameAblation::default(),
+        )?;
+        Ok(result)
+    }
+
+    /// Diagnostic lookahead step that can suppress future enemy births (`update_fyou`
+    /// and `spawn_enemies`) and/or newly starting patterns inside a cloned rollout
+    /// without altering existing enemies or active patterns.
+    pub fn advance_frame_headless_ablation(
+        &mut self,
+        input_mask: u8,
+        suppress_spawns: bool,
+        suppress_new_patterns: bool,
+    ) -> Result<HeadlessResult, CoreError> {
+        let (result, _) = self.advance_frame_headless_inner(
+            input_mask,
+            input_mask,
+            FrameAblation {
+                suppress_spawns,
+                suppress_new_patterns,
+                nostop_hit: false,
+            },
+        )?;
+        Ok(result)
+    }
+
+    /// Diagnostic non-stopping headless step for unbiased rollout position attribution.
+    /// Reports whether the player would have died on this frame (`DeathCause` and optional
+    /// killer `EnemySerial`), while skipping terminal death so the remaining bodies continue
+    /// evolving along the full horizon. Only intended for cloned diagnostic rollouts with
+    /// power-ups disabled.
+    pub fn advance_frame_headless_nostop(
+        &mut self,
+        input_mask: u8,
+    ) -> Result<
+        (
+            HeadlessResult,
+            Option<(crate::DeathCause, Option<crate::EnemySerial>)>,
+        ),
+        CoreError,
+    > {
+        self.advance_frame_headless_inner(
+            input_mask,
+            input_mask,
+            FrameAblation {
+                suppress_spawns: false,
+                suppress_new_patterns: false,
+                nostop_hit: true,
+            },
+        )
+    }
+
+    fn advance_frame_headless_inner(
+        &mut self,
+        input_mask: u8,
+        post_frame_mask: u8,
+        ablation: FrameAblation,
+    ) -> Result<
+        (
+            HeadlessResult,
+            Option<(crate::DeathCause, Option<crate::EnemySerial>)>,
+        ),
+        CoreError,
+    > {
         let score_before = self.score;
-        let (mode_before, reward) = self.prepare_frame(input_mask, post_frame_mask, &mut ())?;
+        let (mode_before, reward, nostop_hit) =
+            self.prepare_frame_inner(input_mask, post_frame_mask, &mut (), ablation)?;
         self.finish_draw(mode_before, input_mask, post_frame_mask);
         self.finish_transition_draw(mode_before);
-        Ok(HeadlessResult {
-            frame: self.lifecycle.frame,
-            mode: self.lifecycle.mode,
-            input_mask: self.input.current_mask(),
-            previous_input_mask: self.input.previous_mask(),
-            game_ready: self.lifecycle.game_ready,
-            started: self.lifecycle.started,
-            dead: self.lifecycle.dead,
-            done: self.lifecycle.dead,
-            reward,
-            score_delta: self.score.sub(score_before),
-            score: self.score,
-        })
+        Ok((
+            HeadlessResult {
+                frame: self.lifecycle.frame,
+                mode: self.lifecycle.mode,
+                input_mask: self.input.current_mask(),
+                previous_input_mask: self.input.previous_mask(),
+                game_ready: self.lifecycle.game_ready,
+                started: self.lifecycle.started,
+                dead: self.lifecycle.dead,
+                done: self.lifecycle.dead,
+                reward,
+                score_delta: self.score.sub(score_before),
+                score: self.score,
+            },
+            nostop_hit,
+        ))
     }
 
     fn prepare_frame(
@@ -511,6 +589,29 @@ impl NativeGame {
         post_frame_mask: u8,
         events: &mut impl EventSink,
     ) -> Result<(Mode, PicoFixed), CoreError> {
+        let (mode_before, reward, _) = self.prepare_frame_inner(
+            input_mask,
+            post_frame_mask,
+            events,
+            FrameAblation::default(),
+        )?;
+        Ok((mode_before, reward))
+    }
+
+    fn prepare_frame_inner(
+        &mut self,
+        input_mask: u8,
+        post_frame_mask: u8,
+        events: &mut impl EventSink,
+        ablation: FrameAblation,
+    ) -> Result<
+        (
+            Mode,
+            PicoFixed,
+            Option<(crate::DeathCause, Option<crate::EnemySerial>)>,
+        ),
+        CoreError,
+    > {
         InputState::validate_mask(input_mask)?;
         InputState::validate_mask(post_frame_mask)?;
         self.frame_audio.clear();
@@ -570,6 +671,7 @@ impl NativeGame {
             }
             _ => {}
         }
+        let mut nostop_hit = None;
         if game_update_from_draw {
             // Count only frames that began in `Mode::Game`: the env's gameplay
             // frames exclude the startup frames that finish the transition.
@@ -577,13 +679,16 @@ impl NativeGame {
                 let in_center = self.player_in_center();
                 self.trace.begin_frame(in_center);
             }
-            self.update_game_frame(events);
+            nostop_hit = self.update_game_frame_inner(events, ablation);
         }
         let game_update_from_transition_draw = self.lifecycle.mode == Mode::TransitionToSettings
             && self.transition_render_y > 0
             && matches!(self.transition_from, Mode::Game | Mode::Terminal);
         if game_update_from_transition_draw {
-            self.update_game_frame(events);
+            let hit = self.update_game_frame_inner(events, ablation);
+            if nostop_hit.is_none() {
+                nostop_hit = hit;
+            }
         }
         if mode_before == Mode::Settings {
             self.update_settings();
@@ -617,7 +722,7 @@ impl NativeGame {
             PicoFixed::ZERO
         };
         self.update_camera();
-        Ok((mode_before, reward))
+        Ok((mode_before, reward, nostop_hit))
     }
 
     fn finish_draw(&mut self, mode_before: Mode, input_mask: u8, post_frame_mask: u8) {
@@ -936,8 +1041,12 @@ impl NativeGame {
         Snapshot::from_game(self)
     }
 
-    fn update_game_frame(&mut self, events: &mut impl EventSink) {
-        if self.friendly_enabled {
+    fn update_game_frame_inner(
+        &mut self,
+        events: &mut impl EventSink,
+        ablation: FrameAblation,
+    ) -> Option<(crate::DeathCause, Option<crate::EnemySerial>)> {
+        if self.friendly_enabled && !ablation.suppress_spawns {
             self.update_fyou(events);
         }
         if self.lifecycle.dead && self.can_click && self.input.btnp(Button::X) {
@@ -946,22 +1055,83 @@ impl NativeGame {
             self.emit_sfx(55, Some(-2));
         }
         self.can_click = !self.input.btnp(Button::X);
-        self.collision_check(events);
+        let nostop_hit = if ablation.nostop_hit {
+            self.peek_lethal_collision()
+        } else {
+            self.collision_check(events);
+            None
+        };
         self.update_player();
         self.update_particles();
         self.update_freeze();
         self.update_size();
         if !self.lifecycle.dead {
-            self.spawn_enemies(events);
+            if !ablation.suppress_spawns {
+                self.spawn_enemies(events);
+            }
             self.update_enemies();
             let before = self.active_pattern;
-            self.update_pattern_schedule();
+            if ablation.suppress_new_patterns {
+                if self.active_pattern.is_some() {
+                    self.update_active_pattern();
+                }
+            } else {
+                self.update_pattern_schedule();
+            }
             self.track_pattern_retry(before);
         }
         self.trace.end_frame(self.enemies.serials());
         if self.trace.enabled() {
             self.trace_record_frame();
         }
+        nostop_hit
+    }
+
+    fn peek_lethal_collision(&self) -> Option<(crate::DeathCause, Option<crate::EnemySerial>)> {
+        if self.lifecycle.dead || !self.should_collide {
+            return None;
+        }
+        let player = self.player;
+        let serials = self.enemies.serials();
+        for (index, enemy) in self.enemies.iter().enumerate() {
+            if enemy.personality >= 2 {
+                continue;
+            }
+            let collision = player.x.add(player.size).sub(PicoFixed::ONE) > enemy.x
+                && player.y.add(player.size).sub(PicoFixed::ONE) > enemy.y
+                && player.x.sub(player.size).add(PicoFixed::ONE) < enemy.x.add(enemy.size)
+                && player.y.sub(player.size).add(PicoFixed::ONE) < enemy.y.add(enemy.size);
+            if collision {
+                return Some((
+                    crate::DeathCause::for_enemy_personality(enemy.personality),
+                    serials.and_then(|all| all.get(index).copied()),
+                ));
+            }
+        }
+        if let Some(pattern_index) = self.active_pattern
+            && let Some(pattern) = self.patterns.get(pattern_index)
+        {
+            for rect in &pattern.rects {
+                if pattern.pattern_type != 1 && rect.sh != PicoFixed::from_int(2) {
+                    continue;
+                }
+                if player.x.sub(PicoFixed::from_int(2)).add(player.size) > rect.x
+                    && player.y.sub(PicoFixed::from_int(2)).add(player.size) > rect.y
+                    && player.x.add(PicoFixed::from_int(2)).sub(player.size)
+                        < rect.x.add(rect.width).sub(PicoFixed::ONE)
+                    && player.y.add(PicoFixed::from_int(2)).sub(player.size)
+                        < rect.y.add(rect.height).sub(PicoFixed::ONE)
+                {
+                    let cause = if pattern.pattern_type == 1 {
+                        crate::DeathCause::MovingPatternRect
+                    } else {
+                        crate::DeathCause::StaticPatternRect
+                    };
+                    return Some((cause, None));
+                }
+            }
+        }
+        None
     }
 
     fn begin_transition(&mut self, mode: Mode) {

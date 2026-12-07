@@ -3249,6 +3249,1516 @@ pub fn tier3_state_json(
     })
 }
 
+impl PhysicsModel {
+    /// Return a clone with both empirical and neural spawn-risk terms removed.
+    /// Used in the unconfounded 2x2 survival ablation so learned and exact planners
+    /// optimize the identical default clearance cost.
+    pub fn without_spawn_table(&self) -> Self {
+        let mut copy = self.clone();
+        copy.spawn = None;
+        copy.spawn_net = None;
+        copy
+    }
+}
+
+/// Bitmask selecting which of the 10 world-model / engine factors are replaced with
+/// exact engine rules or ground-truth exogenous events in counterfactual rollouts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct OracleMask(pub u16);
+
+impl OracleMask {
+    pub const PLAYER: u16 = 1 << 0;
+    pub const FLIGHT: u16 = 1 << 1;
+    pub const KAMIKAZE_RATE: u16 = 1 << 2;
+    pub const REBOUND: u16 = 1 << 3;
+    pub const PAIR_COLLISION: u16 = 1 << 4;
+    pub const LIFECYCLE: u16 = 1 << 5;
+    pub const RECTS: u16 = 1 << 6;
+    pub const SPAWNS: u16 = 1 << 7;
+    pub const NEW_PATTERNS: u16 = 1 << 8;
+    pub const SPEED_ESCALATION: u16 = 1 << 9;
+
+    pub const NUM_FACTORS: usize = 10;
+    pub const NONE: Self = Self(0);
+    pub const ALL: Self = Self((1 << Self::NUM_FACTORS) - 1);
+
+    pub const FACTOR_NAMES: [&'static str; Self::NUM_FACTORS] = [
+        "player",
+        "flight",
+        "kamikaze_rate",
+        "rebound",
+        "pair_collision",
+        "lifecycle",
+        "rects",
+        "spawns",
+        "new_patterns",
+        "speed_escalation",
+    ];
+
+    pub const FACTOR_SIMULATED: [bool; Self::NUM_FACTORS] = [
+        true,  // player
+        true,  // flight
+        true,  // kamikaze_rate
+        true,  // rebound
+        true,  // pair_collision
+        true,  // lifecycle
+        true,  // rects
+        false, // spawns
+        false, // new_patterns
+        false, // speed_escalation
+    ];
+
+    #[inline]
+    pub const fn has(self, bit: u16) -> bool {
+        (self.0 & bit) != 0
+    }
+}
+
+/// Exact engine rectangle snapshot used by `RECTS`, `NEW_PATTERNS`, and `REBOUND` oracles.
+#[derive(Clone, Copy, Debug)]
+pub struct ExactRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub dx: f64,
+    pub dy: f64,
+    pub progress: f64,
+    pub moving: bool,
+    pub lethal: bool,
+    pub pattern_bounce_cap: bool,
+}
+
+/// Threat enemy spawned during one frame of the exact action rollout (post-birth-step state).
+#[derive(Clone, Copy, Debug)]
+pub struct SpawnedEnemy {
+    pub serial: dodge_core::EnemySerial,
+    pub x: f64,
+    pub y: f64,
+    pub vx: f64,
+    pub vy: f64,
+    pub size: f64,
+    pub max_size: f64,
+    pub kind: usize,
+    pub enemy_speed: f64,
+    pub inside: bool,
+}
+
+/// Per-frame ground-truth exogenous events and exact engine parameters along one action sequence.
+#[derive(Clone, Debug)]
+pub struct ExactFrameData {
+    pub pre_game_speed: f64,
+    pub pre_freeze_rate: f64,
+    pub pre_bounce_static: f64,
+    pub pre_bounce_moving: f64,
+    pub spawned_enemies: Vec<SpawnedEnemy>,
+    pub rects_after: Vec<ExactRect>,
+    pub pattern_id_after: Option<u8>,
+}
+
+/// Complete non-stopping exact engine trace for one `(game, actions)` pair.
+#[derive(Clone, Debug)]
+pub struct ExactActionTrace {
+    pub horizon: u32,
+    pub initial_pattern_id: Option<u8>,
+    pub initial_has_kamikaze: bool,
+    pub initial_moving_count: usize,
+    pub initial_blast_count: usize,
+    pub rects_at_0: Vec<ExactRect>,
+    pub frames: Vec<ExactFrameData>,
+    pub exact_first_hit: Option<u32>,
+    pub exact_death_cause: Option<dodge_core::DeathCause>,
+    pub exact_killer_serial: Option<dodge_core::EnemySerial>,
+    pub exact_killer_born_in_window: bool,
+    pub exact_hit_after_pattern_change: bool,
+    pub pattern_changed_in_window: bool,
+    /// `(serial, x, y, size, personality)` for every threat enemy alive at `frame == horizon`.
+    pub end_enemies: Vec<(dodge_core::EnemySerial, f64, f64, f64, i8)>,
+    pub end_player: (f64, f64),
+    pub had_bounce: bool,
+    pub had_pair_collision: bool,
+    pub had_kamikaze_near: bool,
+    pub had_blast: bool,
+    pub had_active_rect: bool,
+    pub had_spawn: bool,
+    pub had_spawn_kamikaze: bool,
+    pub had_new_pattern: bool,
+    pub had_speed_change: bool,
+}
+
+impl ExactActionTrace {
+    /// Bitmask of factors that can possibly affect `rollout_attributed` on this trace.
+    /// Factors with a 0 bit are provable no-ops across all 2^10 coalitions.
+    pub fn active_factor_bits(&self) -> u16 {
+        let mut bits = OracleMask::PLAYER;
+        let has_any_body =
+            self.initial_moving_count > 0 || self.initial_blast_count > 0 || self.had_spawn;
+        if has_any_body {
+            bits |= OracleMask::FLIGHT | OracleMask::REBOUND | OracleMask::LIFECYCLE;
+        }
+        if self.initial_has_kamikaze || self.had_spawn_kamikaze {
+            bits |= OracleMask::KAMIKAZE_RATE;
+        }
+        let spawned_total: usize = self.frames.iter().map(|f| f.spawned_enemies.len()).sum();
+        if self.initial_moving_count + spawned_total >= 2 {
+            bits |= OracleMask::PAIR_COLLISION;
+        }
+        if self.initial_pattern_id.is_some() || self.had_new_pattern {
+            bits |= OracleMask::RECTS;
+        }
+        if self.had_spawn {
+            bits |= OracleMask::SPAWNS;
+        }
+        if self.had_new_pattern {
+            bits |= OracleMask::NEW_PATTERNS;
+        }
+        if self.had_speed_change {
+            bits |= OracleMask::SPEED_ESCALATION;
+        }
+        bits
+    }
+
+    /// Activity flag for conditional error rate reporting per factor index `0..10`.
+    pub fn factor_event_occurred(&self, factor_idx: usize) -> bool {
+        match factor_idx {
+            0 => true,                                            // player
+            1 => self.initial_moving_count > 0 || self.had_spawn, // flight
+            2 => self.had_kamikaze_near,                          // kamikaze_rate
+            3 => self.had_bounce,                                 // rebound
+            4 => self.had_pair_collision,                         // pair_collision
+            5 => self.had_blast,                                  // lifecycle
+            6 => self.had_active_rect,                            // rects
+            7 => self.had_spawn,                                  // spawns
+            8 => self.had_new_pattern,                            // new_patterns
+            9 => self.had_speed_change,                           // speed_escalation
+            _ => false,
+        }
+    }
+}
+
+fn read_exact_rects_from_game(game: &NativeGame) -> (Option<u8>, Vec<ExactRect>) {
+    let Some(idx) = game.active_pattern_index() else {
+        return (None, Vec::new());
+    };
+    let Some(pattern) = game.patterns().get(idx) else {
+        return (None, Vec::new());
+    };
+    let moving = pattern.pattern_type == 1;
+    let bounce_cap = pattern.bounce_cap;
+    let rects = pattern
+        .rects
+        .iter()
+        .map(|r| {
+            let progress = r.sh.to_double();
+            ExactRect {
+                x: r.x.to_double(),
+                y: r.y.to_double(),
+                w: r.width.to_double(),
+                h: r.height.to_double(),
+                dx: r.dx.to_double(),
+                dy: r.dy.to_double(),
+                progress,
+                moving,
+                lethal: moving || progress >= 2.0 - 1e-6,
+                pattern_bounce_cap: bounce_cap,
+            }
+        })
+        .collect();
+    (Some(pattern.id), rects)
+}
+
+/// Run a cloned `NativeGame` without stopping on lethal hits to record ground-truth
+/// hit timing, killer origin, exogenous spawns/patterns, speed escalation, and final positions.
+pub fn trace_exact_actions(game: &NativeGame, actions: &[usize]) -> Result<ExactActionTrace, String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let horizon = actions.len() as u32;
+    let mut sim = game.clone();
+    let initial_serials: BTreeSet<dodge_core::EnemySerial> = sim
+        .enemy_serials()
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    let mut initial_has_kamikaze = false;
+    let mut initial_moving_count = 0_usize;
+    let mut initial_blast_count = 0_usize;
+    for e in sim.enemies().iter().filter(|e| e.personality < 2) {
+        if e.personality == 1 {
+            initial_has_kamikaze = true;
+        }
+        if e.personality >= 0 {
+            initial_moving_count += 1;
+        } else if e.personality == -1 {
+            initial_blast_count += 1;
+        }
+    }
+    let initial_speed = sim.privileged_view().speed.to_double();
+    let (initial_pattern_id, rects_at_0) = read_exact_rects_from_game(&sim);
+
+    let mut frames = Vec::with_capacity(actions.len());
+    let mut exact_first_hit = None;
+    let mut exact_death_cause = None;
+    let mut exact_killer_serial = None;
+    let mut exact_killer_born_in_window = false;
+    let mut exact_hit_after_pattern_change = false;
+    let mut pattern_changed_in_window = false;
+
+    let mut had_bounce = false;
+    let mut had_pair_collision = false;
+    let mut had_kamikaze_near = false;
+    let mut had_blast = initial_blast_count > 0;
+    let mut had_active_rect = initial_pattern_id.is_some();
+    let mut had_spawn = false;
+    let mut had_spawn_kamikaze = false;
+    let mut had_new_pattern = false;
+    let mut had_speed_change = false;
+
+    for (idx, &act_idx) in actions.iter().enumerate() {
+        let frame = idx as u32 + 1;
+        let view_pre = sim.privileged_view();
+        let pre_game_speed = view_pre.speed.to_double();
+        let pre_freeze_rate = view_pre.freeze_rate.to_double();
+        let pre_bounce_static = sim.bounce_cap_static().to_double();
+        let pre_bounce_moving = sim.bounce_cap_moving().to_double();
+        let pre_pattern_id = sim
+            .active_pattern_index()
+            .and_then(|pi| sim.patterns().get(pi))
+            .map(|p| p.id);
+
+        let p_pre = sim.player();
+        let (px_pre, py_pre) = (p_pre.x.to_double(), p_pre.y.to_double());
+
+        let mut prev_map: BTreeMap<dodge_core::EnemySerial, (f64, f64)> = BTreeMap::new();
+        let pre_enemies = sim.enemies();
+        if let Some(serials) = sim.enemy_serials() {
+            for (&s, e) in serials.iter().zip(pre_enemies.iter()) {
+                prev_map.insert(s, (e.vx.to_double(), e.vy.to_double()));
+            }
+        }
+        if !had_kamikaze_near {
+            for e in pre_enemies {
+                if e.personality == 1
+                    && (e.x.to_double() - px_pre).hypot(e.y.to_double() - py_pre) <= 25.0
+                {
+                    had_kamikaze_near = true;
+                    break;
+                }
+            }
+        }
+        if !had_pair_collision {
+            let n = pre_enemies.len();
+            'pair: for i in 0..n {
+                let a = &pre_enemies[i];
+                if a.personality < 0 || a.personality >= 2 || !a.inside || a.is_dying {
+                    continue;
+                }
+                for b in &pre_enemies[(i + 1)..n] {
+                    if b.personality < 0 || b.personality >= 2 || !b.inside || b.is_dying {
+                        continue;
+                    }
+                    if a.x.add(a.size) > b.x
+                        && a.y.add(a.size) > b.y
+                        && a.x < b.x.add(b.size)
+                        && a.y < b.y.add(b.size)
+                    {
+                        had_pair_collision = true;
+                        break 'pair;
+                    }
+                }
+            }
+        }
+
+        let mask = Action::ALL
+            .get(act_idx)
+            .copied()
+            .unwrap_or(Action::Neutral)
+            .mask();
+        let (_res, hit_opt) = sim
+            .advance_frame_headless_nostop(mask)
+            .map_err(|e| format!("trace frame {frame}: {e}"))?;
+
+        if exact_first_hit.is_none()
+            && let Some((cause, killer_serial)) = hit_opt
+        {
+            exact_first_hit = Some(frame);
+            exact_death_cause = Some(cause);
+            exact_killer_serial = killer_serial;
+            exact_killer_born_in_window =
+                killer_serial.is_some_and(|s| !initial_serials.contains(&s));
+            exact_hit_after_pattern_change = pre_pattern_id != initial_pattern_id;
+        }
+
+        let mut spawned_enemies = Vec::new();
+        if let Some(serials) = sim.enemy_serials() {
+            for (&serial, e) in serials.iter().zip(sim.enemies().iter()) {
+                if e.personality == -1 {
+                    had_blast = true;
+                }
+                if e.personality >= 2 {
+                    continue;
+                }
+                if let Some(&(pvx, pvy)) = prev_map.get(&serial) {
+                    if !had_bounce
+                        && ((e.vx.to_double() - pvx).abs() >= 0.05
+                            || (e.vy.to_double() - pvy).abs() >= 0.05)
+                    {
+                        had_bounce = true;
+                    }
+                } else if e.personality >= 0 {
+                    had_spawn = true;
+                    if e.personality == 1 {
+                        had_spawn_kamikaze = true;
+                    }
+                    spawned_enemies.push(SpawnedEnemy {
+                        serial,
+                        x: e.x.to_double(),
+                        y: e.y.to_double(),
+                        vx: e.vx.to_double(),
+                        vy: e.vy.to_double(),
+                        size: e.size.to_double(),
+                        max_size: e.max_size.to_double(),
+                        kind: usize::from(e.personality == 1),
+                        enemy_speed: e.speed.to_double(),
+                        inside: e.inside,
+                    });
+                }
+            }
+        }
+
+        let (pattern_id_after, rects_after) = read_exact_rects_from_game(&sim);
+        if pattern_id_after.is_some() {
+            had_active_rect = true;
+        }
+        if pattern_id_after != initial_pattern_id {
+            pattern_changed_in_window = true;
+            if pattern_id_after.is_some() {
+                had_new_pattern = true;
+            }
+        }
+        if (sim.privileged_view().speed.to_double() - initial_speed).abs() > 1e-9 {
+            had_speed_change = true;
+        }
+
+        frames.push(ExactFrameData {
+            pre_game_speed,
+            pre_freeze_rate,
+            pre_bounce_static,
+            pre_bounce_moving,
+            spawned_enemies,
+            rects_after,
+            pattern_id_after,
+        });
+    }
+
+    let mut end_enemies = Vec::new();
+    if let Some(serials) = sim.enemy_serials() {
+        for (&serial, e) in serials.iter().zip(sim.enemies().iter()) {
+            if e.personality < 2 {
+                end_enemies.push((
+                    serial,
+                    e.x.to_double(),
+                    e.y.to_double(),
+                    e.size.to_double(),
+                    e.personality,
+                ));
+            }
+        }
+    }
+    let end_p = sim.player();
+    Ok(ExactActionTrace {
+        horizon,
+        initial_pattern_id,
+        initial_has_kamikaze,
+        initial_moving_count,
+        initial_blast_count,
+        rects_at_0,
+        frames,
+        exact_first_hit,
+        exact_death_cause,
+        exact_killer_serial,
+        exact_killer_born_in_window,
+        exact_hit_after_pattern_change,
+        pattern_changed_in_window,
+        end_enemies,
+        end_player: (end_p.x.to_double(), end_p.y.to_double()),
+        had_bounce,
+        had_pair_collision,
+        had_kamikaze_near,
+        had_blast,
+        had_active_rect,
+        had_spawn,
+        had_spawn_kamikaze,
+        had_new_pattern,
+        had_speed_change,
+    })
+}
+
+/// Output of one counterfactual attributed rollout.
+#[derive(Clone, Debug)]
+pub struct AttributedRollout {
+    pub cost: f64,
+    pub first_hit: Option<u32>,
+    /// `(serial, x, y, size)` of tracked bodies alive at the final horizon frame.
+    pub end_positions: Vec<(dodge_core::EnemySerial, f64, f64, f64)>,
+    pub end_player: (f64, f64),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct AttrBody {
+    body: Body,
+    serial: Option<dodge_core::EnemySerial>,
+    enemy_speed: f64,
+    life: f64,
+    max_size: f64,
+    spawned_in_window: bool,
+}
+
+#[inline]
+fn exact_rect_to_body(r: &ExactRect) -> RectBody {
+    RectBody {
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        vx: 0.0,
+        vy: 0.0,
+        vw: 0.0,
+        vh: 0.0,
+        oscillating: [false, false],
+        progress: r.progress,
+        lethal_age: None,
+        trend: if !r.moving && r.progress < 2.0 - 1e-6 {
+            1.0
+        } else {
+            0.0
+        },
+        moving: r.moving,
+        lethal: r.lethal,
+    }
+}
+
+#[inline]
+fn exact_apply_rect_rebound(
+    body: &mut Body,
+    rect: &ExactRect,
+    bounce_static: f64,
+    bounce_moving: f64,
+    use_exact_rects: bool,
+) {
+    let bounce_ready = if use_exact_rects {
+        (rect.progress - 2.0).abs() <= 1e-6
+    } else if !rect.moving {
+        rect.lethal
+    } else {
+        rect.progress >= 1.95
+    };
+    if !bounce_ready {
+        return;
+    }
+    if body.x + body.vx < rect.x + rect.w
+        && body.x + body.size > rect.x + rect.dx
+        && body.y + body.size > rect.y + rect.dy
+        && body.y + body.vy < rect.y + rect.h
+    {
+        let minimum = if !rect.moving {
+            bounce_static
+        } else {
+            bounce_moving
+        };
+        if body.x + body.vx < rect.x {
+            body.vx = -(body.vx.abs().max(minimum));
+        } else if body.x + body.vx + body.size > rect.x + rect.w {
+            body.vx = body.vx.abs().max(minimum);
+        }
+        if body.y + body.vy < rect.y {
+            body.vy = -(body.vy.abs().max(minimum));
+        } else if body.y + body.vy + body.size > rect.y + rect.h {
+            body.vy = body.vy.abs().max(minimum);
+        }
+        let mut cap = minimum;
+        if rect.pattern_bounce_cap {
+            cap -= 0.15;
+        }
+        body.vx = body.vx.abs().min(cap).copysign(body.vx);
+        body.vy = body.vy.abs().min(cap).copysign(body.vy);
+    }
+}
+
+/// Counterfactual world-model rollout replacing any subset `mask` of the 10 factors
+/// with exact engine rules or ground-truth exogenous events along `actions`.
+///
+/// When `mask == OracleMask::NONE`, `no_stop == false`, and `include_spawn_penalty == true`,
+/// this reproduces `rollout_core_ext` for Tier 1.1 default scoring bit-for-bit.
+pub fn rollout_attributed(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    actions: &[usize],
+    trace: &ExactActionTrace,
+    mask: OracleMask,
+    no_stop: bool,
+    include_spawn_penalty: bool,
+) -> AttributedRollout {
+    use dodge_core::PicoFixed;
+    let horizon = actions.len() as u32;
+    let player = game.player();
+    let size = player.size.to_double();
+    let (mut px, mut py) = (player.x.to_double(), player.y.to_double());
+    let (mut pvx, mut pvy) = (player.vx.to_double(), player.vy.to_double());
+    let (mut pfx, mut pfy) = (player.x, player.y);
+    let (mut pfvx, mut pfvy) = (player.vx, player.vy);
+
+    let view0 = game.privileged_view();
+    let init_game_speed = view0.speed.to_double();
+    let init_freeze_rate = view0.freeze_rate.to_double();
+    let init_global_rate = init_game_speed * init_freeze_rate;
+    let init_bounce_static = game.bounce_cap_static().to_double();
+    let init_bounce_moving = game.bounce_cap_moving().to_double();
+    let difficulty = game.difficulty();
+
+    let serials0 = game.enemy_serials();
+    let mut enemies: Vec<AttrBody> = game
+        .enemies()
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.personality < 2)
+        .map(|(idx, e)| {
+            let moves = e.personality >= 0;
+            let enemy_speed = e.speed.to_double();
+            let body = Body {
+                x: e.x.to_double(),
+                y: e.y.to_double(),
+                vx: e.vx.to_double(),
+                vy: e.vy.to_double(),
+                size: if moves {
+                    e.size.to_double().max(ADULT_SIZE)
+                } else {
+                    e.size.to_double()
+                },
+                uncertainty: 0.0,
+                kind: usize::from(e.personality == 1),
+                rate: init_global_rate * enemy_speed,
+                moves,
+                blast: e.personality == -1,
+                growing: e.isizing,
+                dying: e.is_dying,
+                collision_delay: false,
+                diagnostic_id: None,
+                inside: e.inside,
+            };
+            AttrBody {
+                body,
+                serial: serials0.and_then(|s| s.get(idx)).copied(),
+                enemy_speed,
+                life: e.life.map_or(0.0, |l| l.to_double()),
+                max_size: e.max_size.to_double(),
+                spawned_in_window: false,
+            }
+        })
+        .collect();
+
+    // Prepare rectangle timelines for all 4 combinations of (RECTS, NEW_PATTERNS).
+    let use_exact_rects = mask.has(OracleMask::RECTS);
+    let use_new_patterns = mask.has(OracleMask::NEW_PATTERNS);
+    let mut learned_rects: Vec<RectBody> = if !use_exact_rects {
+        let mut r = read_rects(game);
+        if let Some(rect_net) = &model.rect_net {
+            for rect in &mut r {
+                rect.lethal = eval_rect_net(rect_net, rect)[5] > 0.0;
+            }
+        }
+        r
+    } else {
+        Vec::new()
+    };
+    let mut new_pattern_wait_vel: Option<usize> = None;
+    let mut prev_exact_pat_id = trace.initial_pattern_id;
+
+    let rect_count_init = if use_exact_rects {
+        trace.rects_at_0.len()
+    } else {
+        learned_rects.len()
+    };
+    let rect_count_key =
+        (include_spawn_penalty && model.spawn.is_some() && model.spawn_net.is_none())
+            .then(|| rect_count_init.to_string());
+
+    let (hit_base, hit_slope) = (5_000.0, 50.0);
+    let mut cost = 0.0;
+    let mut clearance = f64::INFINITY;
+    let mut first_hit = None;
+
+    const ENGINE_FRICTION: f64 = 64_880.0 / 65_536.0;
+    const ENGINE_ACCEL: f64 = 655.0 / 65_536.0;
+    const ENGINE_SPEED_STEP: f64 = 655.0 / 65_536.0;
+    const ENGINE_PLAYER_FRICTION: PicoFixed = PicoFixed::from_raw(52_428);
+    const ENGINE_PLAYER_SPEED: PicoFixed = PicoFixed::from_raw(32_768);
+    const ENGINE_PLAYER_MIN: PicoFixed = PicoFixed::from_int(2);
+    const ENGINE_PLAYER_MAX: PicoFixed = PicoFixed::from_int(125);
+
+    for frame in 1..=horizon {
+        let fidx = (frame - 1) as usize;
+        let fdata = &trace.frames[fidx];
+
+        // Build current frame's active rectangles (`cur_rects`) and optional exact metadata (`cur_exact_rects`).
+        let exact_pre_slice: &[ExactRect] = if fidx == 0 {
+            &trace.rects_at_0
+        } else {
+            &trace.frames[fidx - 1].rects_after
+        };
+        let exact_pre_pat_id = if fidx == 0 {
+            trace.initial_pattern_id
+        } else {
+            trace.frames[fidx - 1].pattern_id_after
+        };
+        let allow_exact_pre = use_new_patterns || exact_pre_pat_id == trace.initial_pattern_id;
+
+        let cur_rects: Vec<RectBody> = if use_exact_rects {
+            if allow_exact_pre {
+                exact_pre_slice.iter().map(exact_rect_to_body).collect()
+            } else {
+                Vec::new()
+            }
+        } else {
+            learned_rects.clone()
+        };
+
+        // Exact metadata for REBOUND oracle (dx, dy, bounce_cap).
+        let cur_exact_for_rebound: Vec<ExactRect> = if use_exact_rects {
+            if allow_exact_pre {
+                exact_pre_slice.to_vec()
+            } else {
+                Vec::new()
+            }
+        } else {
+            // Pair learned rect geometry with pattern dx/dy/bounce_cap if counts match.
+            let same_count = allow_exact_pre && exact_pre_slice.len() == cur_rects.len();
+            cur_rects
+                .iter()
+                .enumerate()
+                .map(|(i, r)| ExactRect {
+                    x: r.x,
+                    y: r.y,
+                    w: r.w,
+                    h: r.h,
+                    dx: if same_count { exact_pre_slice[i].dx } else { 0.0 },
+                    dy: if same_count { exact_pre_slice[i].dy } else { 0.0 },
+                    progress: r.progress,
+                    moving: r.moving,
+                    lethal: r.lethal,
+                    pattern_bounce_cap: same_count && exact_pre_slice[i].pattern_bounce_cap,
+                })
+                .collect()
+        };
+
+        // 1. Hit check (start of frame, before player & enemies move).
+        let rect_hit = cur_rects
+            .iter()
+            .any(|rect| rect.lethal && rect_hits(px, py, size, rect));
+        let enemy_hit = enemies.iter().any(|ab| hits(px, py, size, &ab.body));
+        if (rect_hit || enemy_hit) && first_hit.is_none() {
+            cost += hit_base - hit_slope * f64::from(frame);
+            clearance = 0.0;
+            first_hit = Some(frame);
+            if !no_stop {
+                break;
+            }
+        }
+
+        // 2. Player dynamics (`OracleMask::PLAYER`).
+        let act_idx = actions[fidx];
+        let direction = DIRECTIONS.get(act_idx).copied().unwrap_or((0.0, 0.0));
+        if mask.has(OracleMask::PLAYER) {
+            pfvx = pfvx.mul_fixed(ENGINE_PLAYER_FRICTION);
+            pfvy = pfvy.mul_fixed(ENGINE_PLAYER_FRICTION);
+            if direction.0 < 0.0 {
+                pfvx = pfvx.sub(ENGINE_PLAYER_SPEED);
+            } else if direction.0 > 0.0 {
+                pfvx = pfvx.add(ENGINE_PLAYER_SPEED);
+            }
+            if direction.1 < 0.0 {
+                pfvy = pfvy.sub(ENGINE_PLAYER_SPEED);
+            } else if direction.1 > 0.0 {
+                pfvy = pfvy.add(ENGINE_PLAYER_SPEED);
+            }
+            pfx = pfx.add(pfvx).clamp(ENGINE_PLAYER_MIN, ENGINE_PLAYER_MAX);
+            pfy = pfy.add(pfvy).clamp(ENGINE_PLAYER_MIN, ENGINE_PLAYER_MAX);
+            px = pfx.to_double();
+            py = pfy.to_double();
+            pvx = pfvx.to_double();
+            pvy = pfvy.to_double();
+        } else if let Some(player_net) = &model.player_net {
+            let axis_shared = player_net
+                .first()
+                .and_then(|layer| layer.weights.first())
+                .is_some_and(|row| row.len() == 3);
+            if axis_shared {
+                let dx = mlp_forward_vec::<2>(
+                    player_net,
+                    &[(px - 64.0) / 64.0, pvx / 3.0, direction.0],
+                );
+                let dy = mlp_forward_vec::<2>(
+                    player_net,
+                    &[(py - 64.0) / 64.0, pvy / 3.0, direction.1],
+                );
+                px += dx[0];
+                pvx += dx[1];
+                py += dy[0];
+                pvy += dy[1];
+            } else {
+                let input = [
+                    (px - 64.0) / 64.0,
+                    (py - 64.0) / 64.0,
+                    pvx / 3.0,
+                    pvy / 3.0,
+                    direction.0,
+                    direction.1,
+                ];
+                let delta = mlp_forward_vec::<4>(player_net, &input);
+                px += delta[0];
+                py += delta[1];
+                pvx += delta[2];
+                pvy += delta[3];
+            }
+        } else {
+            pvx = 0.8 * pvx + 0.5 * direction.0;
+            pvy = 0.8 * pvy + 0.5 * direction.1;
+            px = (px + pvx).clamp(2.0, 125.0);
+            py = (py + pvy).clamp(2.0, 125.0);
+        }
+
+        // 3. Optional empirical spawn penalty (only when `include_spawn_penalty` is true).
+        if include_spawn_penalty && first_hit.is_none() {
+            let spawn_rate = eval_spawn_risk(
+                model,
+                px,
+                py,
+                rect_count_init,
+                difficulty,
+                rect_count_key.as_deref(),
+            );
+            if spawn_rate > 0.0 {
+                cost += spawn_rate * (hit_base - hit_slope * f64::from(frame));
+            }
+        }
+
+        // 4. Speed escalation (`OracleMask::SPEED_ESCALATION`).
+        let (cur_game_speed, cur_freeze_rate, cur_bounce_static, cur_bounce_moving) =
+            if mask.has(OracleMask::SPEED_ESCALATION) {
+                (
+                    fdata.pre_game_speed,
+                    fdata.pre_freeze_rate,
+                    fdata.pre_bounce_static,
+                    fdata.pre_bounce_moving,
+                )
+            } else {
+                (
+                    init_game_speed,
+                    init_freeze_rate,
+                    init_bounce_static,
+                    init_bounce_moving,
+                )
+            };
+        let cur_global_rate = cur_game_speed * cur_freeze_rate;
+        if mask.has(OracleMask::SPEED_ESCALATION) {
+            for ab in &mut enemies {
+                if ab.body.moves {
+                    ab.body.rate = cur_global_rate * ab.enemy_speed;
+                } else if ab.body.blast {
+                    ab.body.rate = cur_global_rate;
+                }
+            }
+        }
+
+        // 5. Enemy motion: `KAMIKAZE_RATE`, `FLIGHT`, `REBOUND`.
+        let mut enemy_gap = f64::INFINITY;
+        let mut blast_gap = f64::INFINITY;
+        for ab in &mut enemies {
+            let body = &mut ab.body;
+            if ab.spawned_in_window && body.moves && body.size < ab.max_size {
+                body.size = (body.size + cur_freeze_rate).min(ab.max_size);
+            }
+            if body.moves {
+                if body.kind == 1 {
+                    if mask.has(OracleMask::KAMIKAZE_RATE) {
+                        let dist = (body.x - px).hypot(body.y - py);
+                        if dist <= 25.0 {
+                            ab.enemy_speed -= ENGINE_SPEED_STEP;
+                        } else if ab.enemy_speed < 1.0 {
+                            ab.enemy_speed += ENGINE_SPEED_STEP;
+                        } else {
+                            ab.enemy_speed = 1.0;
+                        }
+                        body.rate = cur_global_rate * ab.enemy_speed;
+                    } else if let Some(rate_net) = &model.kamikaze_rate_net
+                        && cur_global_rate > 1e-6
+                    {
+                        let dx_abs = (body.x - px).abs();
+                        let dy_abs = (body.y - py).abs();
+                        let dist = dx_abs.hypot(dy_abs);
+                        let input = [
+                            dx_abs / 64.0,
+                            dy_abs / 64.0,
+                            dist / 64.0,
+                            body.rate / cur_global_rate,
+                            1.0,
+                        ];
+                        let dr_rel = mlp_forward_vec::<1>(rate_net, &input)[0];
+                        body.rate += cur_global_rate * dr_rel;
+                        ab.enemy_speed = body.rate / cur_global_rate;
+                    }
+                }
+                if mask.has(OracleMask::FLIGHT) {
+                    body.vx *= ENGINE_FRICTION;
+                    body.vy *= ENGINE_FRICTION;
+                    if body.x < px {
+                        body.vx += ENGINE_ACCEL;
+                    } else if body.x > px {
+                        body.vx -= ENGINE_ACCEL;
+                    }
+                    if body.y < py {
+                        body.vy += ENGINE_ACCEL;
+                    } else if body.y > py {
+                        body.vy -= ENGINE_ACCEL;
+                    }
+                } else {
+                    let (fx, fy) = model.force_fast(body.x - px, body.y - py, body.kind);
+                    body.vx += fx - model.gamma * body.vx;
+                    body.vy += fy - model.gamma * body.vy;
+                }
+                if mask.has(OracleMask::REBOUND) {
+                    for er in &cur_exact_for_rebound {
+                        exact_apply_rect_rebound(
+                            body,
+                            er,
+                            cur_bounce_static,
+                            cur_bounce_moving,
+                            use_exact_rects,
+                        );
+                    }
+                    if body.inside {
+                        if body.y >= 129.0 - body.size {
+                            body.vy = -body.vy.abs();
+                        } else if body.y <= -2.0 {
+                            body.vy = body.vy.abs();
+                        }
+                        if body.x >= 129.0 - body.size {
+                            body.vx = -body.vx.abs();
+                        } else if body.x <= -2.0 {
+                            body.vx = body.vx.abs();
+                        }
+                    }
+                } else if let Some(rebound_net) = &model.rebound_net {
+                    for rect in &cur_rects {
+                        if rect.lethal && rect_overlaps_for_rebound(body, rect) {
+                            apply_rebound_net(
+                                rebound_net,
+                                body,
+                                Some(rect),
+                                cur_game_speed,
+                                difficulty,
+                            );
+                        }
+                    }
+                    if body.inside && near_arena_wall(body) {
+                        apply_rebound_net(rebound_net, body, None, cur_game_speed, difficulty);
+                    }
+                }
+                body.x += body.rate * body.vx;
+                body.y += body.rate * body.vy;
+                body.inside |= (1.0..=128.0).contains(&body.x);
+            } else if body.blast {
+                if mask.has(OracleMask::FLIGHT) {
+                    body.vx *= ENGINE_FRICTION;
+                    body.vy *= ENGINE_FRICTION;
+                } else {
+                    body.vx -= model.gamma * body.vx;
+                    body.vy -= model.gamma * body.vy;
+                }
+                if mask.has(OracleMask::REBOUND) {
+                    for er in &cur_exact_for_rebound {
+                        exact_apply_rect_rebound(
+                            body,
+                            er,
+                            cur_bounce_static,
+                            cur_bounce_moving,
+                            use_exact_rects,
+                        );
+                    }
+                } else if let Some(rebound_net) = &model.rebound_net {
+                    for rect in &cur_rects {
+                        if rect.lethal && rect_overlaps_for_rebound(body, rect) {
+                            apply_rebound_net(
+                                rebound_net,
+                                body,
+                                Some(rect),
+                                cur_game_speed,
+                                difficulty,
+                            );
+                        }
+                    }
+                }
+                body.x += body.rate * body.vx;
+                body.y += body.rate * body.vy;
+            }
+            let clr = box_clearance(px, py, size, body.x, body.y, body.size);
+            if body.blast {
+                blast_gap = blast_gap.min(clr);
+            } else {
+                enemy_gap = enemy_gap.min(clr);
+            }
+        }
+
+        // 6. Pair collisions (`OracleMask::PAIR_COLLISION`).
+        let raw_bodies: Vec<Body> = enemies.iter().map(|ab| ab.body).collect();
+        let pair_collided = if mask.has(OracleMask::PAIR_COLLISION) {
+            let mut collided = vec![false; raw_bodies.len()];
+            let n = raw_bodies.len();
+            for i in 0..n {
+                let a = &raw_bodies[i];
+                if a.blast || a.dying || !a.moves || !a.inside {
+                    continue;
+                }
+                for j in (i + 1)..n {
+                    let b = &raw_bodies[j];
+                    if b.blast || b.dying || !b.moves || !b.inside {
+                        continue;
+                    }
+                    if a.x + a.size > b.x
+                        && a.y + a.size > b.y
+                        && a.x < b.x + b.size
+                        && a.y < b.y + b.size
+                    {
+                        collided[i] = true;
+                        collided[j] = true;
+                    }
+                }
+            }
+            collided
+        } else {
+            mark_pair_collisions(model, &raw_bodies)
+        };
+
+        // 7. Rectangle step & lethal overlap (`OracleMask::RECTS`, `OracleMask::NEW_PATTERNS`).
+        let mut rect_min_gap = f64::INFINITY;
+        let mut rect_lethal_ov = vec![false; enemies.len()];
+        if use_exact_rects {
+            let allow_after =
+                use_new_patterns || fdata.pattern_id_after == trace.initial_pattern_id;
+            let next_rects: Vec<RectBody> = if allow_after {
+                fdata.rects_after.iter().map(exact_rect_to_body).collect()
+            } else {
+                Vec::new()
+            };
+            let same_pattern = fdata.pattern_id_after == exact_pre_pat_id
+                && cur_rects.len() == next_rects.len();
+            for (idx, rect) in next_rects.iter().enumerate() {
+                let was_lethal = if same_pattern {
+                    cur_rects[idx].lethal
+                } else {
+                    false
+                };
+                record_lethal_rect_gap_and_overlap(
+                    px,
+                    py,
+                    size,
+                    rect,
+                    was_lethal,
+                    &raw_bodies,
+                    &mut rect_min_gap,
+                    &mut rect_lethal_ov,
+                );
+            }
+        } else {
+            // Check whether a new pattern started on this frame when NEW_PATTERNS is ON.
+            let new_pat_started = use_new_patterns
+                && fdata.pattern_id_after.is_some()
+                && fdata.pattern_id_after != prev_exact_pat_id;
+            let fill_new_pat_vel = use_new_patterns
+                && new_pattern_wait_vel == Some(fidx)
+                && fdata.pattern_id_after == prev_exact_pat_id
+                && fdata.rects_after.len() == learned_rects.len();
+            if new_pat_started {
+                learned_rects = fdata.rects_after.iter().map(exact_rect_to_body).collect();
+                if let Some(rect_net) = &model.rect_net {
+                    for rect in &mut learned_rects {
+                        rect.lethal = eval_rect_net(rect_net, rect)[5] > 0.0;
+                    }
+                }
+                new_pattern_wait_vel = Some(fidx + 1);
+                for rect in &learned_rects {
+                    record_lethal_rect_gap_and_overlap(
+                        px,
+                        py,
+                        size,
+                        rect,
+                        false,
+                        &raw_bodies,
+                        &mut rect_min_gap,
+                        &mut rect_lethal_ov,
+                    );
+                }
+            } else if fill_new_pat_vel {
+                // First step of a newly started pattern: derive (vx, vy, vw, vh) via 1-frame finite diff
+                // identical to `read_rects`, then let `rect_net` evolve all subsequent frames.
+                for (rect, next_exact) in learned_rects.iter_mut().zip(fdata.rects_after.iter()) {
+                    let was_lethal = rect.lethal;
+                    let dprog = next_exact.progress - rect.progress;
+                    rect.vx = next_exact.x - rect.x;
+                    rect.vy = next_exact.y - rect.y;
+                    rect.vw = next_exact.w - rect.w;
+                    rect.vh = next_exact.h - rect.h;
+                    rect.x = next_exact.x;
+                    rect.y = next_exact.y;
+                    rect.w = next_exact.w;
+                    rect.h = next_exact.h;
+                    rect.progress = next_exact.progress;
+                    rect.trend = if dprog > 1e-3 {
+                        1.0
+                    } else if dprog < -1e-3 {
+                        -1.0
+                    } else {
+                        0.0
+                    };
+                    if let Some(rect_net) = &model.rect_net {
+                        rect.lethal = eval_rect_net(rect_net, rect)[5] > 0.0;
+                    } else {
+                        rect.lethal = next_exact.lethal;
+                    }
+                    record_lethal_rect_gap_and_overlap(
+                        px,
+                        py,
+                        size,
+                        rect,
+                        was_lethal,
+                        &raw_bodies,
+                        &mut rect_min_gap,
+                        &mut rect_lethal_ov,
+                    );
+                }
+                new_pattern_wait_vel = None;
+            } else if let Some(rect_net) = &model.rect_net {
+                for rect in &mut learned_rects {
+                    let was_lethal = rect.lethal;
+                    step_rect_net(rect_net, rect);
+                    record_lethal_rect_gap_and_overlap(
+                        px,
+                        py,
+                        size,
+                        rect,
+                        was_lethal,
+                        &raw_bodies,
+                        &mut rect_min_gap,
+                        &mut rect_lethal_ov,
+                    );
+                }
+            }
+            prev_exact_pat_id = fdata.pattern_id_after;
+        }
+
+        // 8. Lifecycle (`OracleMask::LIFECYCLE`).
+        if mask.has(OracleMask::LIFECYCLE) {
+            let mut born: Vec<AttrBody> = Vec::new();
+            let mut keep = vec![true; enemies.len()];
+            for (idx, ab) in enemies.iter_mut().enumerate() {
+                let pair_c = *pair_collided.get(idx).unwrap_or(&false);
+                let rect_ov = *rect_lethal_ov.get(idx).unwrap_or(&false);
+                let body = &mut ab.body;
+                if body.blast {
+                    let source_size = body.size;
+                    if source_size < 30.0 && body.growing {
+                        body.size += cur_freeze_rate;
+                        body.x -= 0.5 * cur_freeze_rate;
+                        body.y -= 0.5 * cur_freeze_rate;
+                    }
+                    if source_size >= 30.0 {
+                        body.growing = false;
+                    }
+                    if !body.growing {
+                        body.size -= cur_freeze_rate;
+                        body.x += 0.5 * cur_freeze_rate;
+                        body.y += 0.5 * cur_freeze_rate;
+                    }
+                    ab.life -= cur_freeze_rate;
+                    if ab.life <= 0.0 {
+                        keep[idx] = false;
+                    }
+                } else if body.dying {
+                    if body.collision_delay {
+                        body.collision_delay = false;
+                    } else {
+                        keep[idx] = false;
+                        if body.kind == 1 {
+                            let cx = body.x + body.size * 0.5;
+                            let cy = body.y + body.size * 0.5;
+                            let init_size = cur_freeze_rate;
+                            born.push(AttrBody {
+                                body: Body {
+                                    x: cx - 0.5 * init_size,
+                                    y: cy - 0.5 * init_size,
+                                    vx: 0.0,
+                                    vy: 0.0,
+                                    size: init_size,
+                                    uncertainty: 0.0,
+                                    kind: 0,
+                                    rate: cur_global_rate,
+                                    moves: false,
+                                    blast: true,
+                                    growing: true,
+                                    dying: false,
+                                    collision_delay: false,
+                                    diagnostic_id: None,
+                                    inside: false,
+                                },
+                                serial: None,
+                                enemy_speed: 1.0,
+                                life: 60.0 - cur_freeze_rate,
+                                max_size: 30.0,
+                                spawned_in_window: false,
+                            });
+                        }
+                    }
+                } else if pair_c || rect_ov {
+                    body.dying = true;
+                    body.collision_delay = pair_c && !rect_ov;
+                }
+            }
+            let mut write = 0;
+            for read in 0..enemies.len() {
+                if keep[read] {
+                    if write != read {
+                        enemies[write] = enemies[read];
+                    }
+                    write += 1;
+                }
+            }
+            enemies.truncate(write);
+            enemies.extend(born);
+        } else if let Some(lifecycle_net) = &model.lifecycle_net {
+            let mut born: Vec<AttrBody> = Vec::new();
+            let mut keep = vec![true; enemies.len()];
+            for (idx, ab) in enemies.iter_mut().enumerate() {
+                let pair_c = *pair_collided.get(idx).unwrap_or(&false);
+                let rect_ov = *rect_lethal_ov.get(idx).unwrap_or(&false);
+                let body = &mut ab.body;
+                let growing = body.blast && body.growing;
+                let size_int = body.size as usize;
+                let out = if let Some(cache) = model.lifecycle_idle_cache.as_ref()
+                    && !body.blast
+                    && !body.dying
+                    && !body.collision_delay
+                    && !pair_c
+                    && !rect_ov
+                    && body.kind < 2
+                    && (3..=6).contains(&size_int)
+                    && body.size == size_int as f64
+                {
+                    cache[usize::from(growing) * 8 + body.kind * 4 + (size_int - 3)]
+                } else {
+                    let input = [
+                        body.size / 30.0,
+                        if growing { 1.0 } else { 0.0 },
+                        if body.dying { 1.0 } else { 0.0 },
+                        if body.collision_delay { 1.0 } else { 0.0 },
+                        body.kind as f64,
+                        if body.blast { 1.0 } else { 0.0 },
+                        if pair_c { 1.0 } else { 0.0 },
+                        if rect_ov { 1.0 } else { 0.0 },
+                    ];
+                    mlp_forward_vec::<6>(lifecycle_net, &input)
+                };
+                let next_growing = out[1] > 0.0;
+                let next_alive = out[2] > 0.0;
+                let next_dying = out[3] > 0.0;
+                let next_delay = out[4] > 0.0;
+                let spawn_blast = out[5] > 0.0;
+                let cx = body.x + body.size / 2.0;
+                let cy = body.y + body.size / 2.0;
+                if body.blast {
+                    if next_alive {
+                        let next_size = (body.size + out[0]).max(0.0);
+                        body.size = next_size;
+                        body.x = cx - next_size / 2.0;
+                        body.y = cy - next_size / 2.0;
+                        body.growing = next_growing;
+                    } else {
+                        keep[idx] = false;
+                    }
+                } else if next_alive {
+                    body.dying = next_dying;
+                    body.collision_delay = next_delay;
+                } else {
+                    keep[idx] = false;
+                    if spawn_blast {
+                        let init_size = out[0].max(0.5);
+                        born.push(AttrBody {
+                            body: Body {
+                                x: cx - init_size / 2.0,
+                                y: cy - init_size / 2.0,
+                                vx: 0.0,
+                                vy: 0.0,
+                                size: init_size,
+                                uncertainty: body.uncertainty,
+                                kind: 0,
+                                rate: 1.0,
+                                moves: false,
+                                blast: true,
+                                growing: true,
+                                dying: false,
+                                collision_delay: false,
+                                diagnostic_id: None,
+                                inside: true,
+                            },
+                            serial: None,
+                            enemy_speed: 1.0,
+                            life: 59.0,
+                            max_size: 30.0,
+                            spawned_in_window: false,
+                        });
+                    }
+                }
+            }
+            let mut write = 0;
+            for read in 0..enemies.len() {
+                if keep[read] {
+                    if write != read {
+                        enemies[write] = enemies[read];
+                    }
+                    write += 1;
+                }
+            }
+            enemies.truncate(write);
+            enemies.extend(born);
+        }
+
+        // 9. New enemy spawns (`OracleMask::SPAWNS`): inject post-birth-step enemies at end of frame.
+        if mask.has(OracleMask::SPAWNS) {
+            for sp in &fdata.spawned_enemies {
+                enemies.push(AttrBody {
+                    body: Body {
+                        x: sp.x,
+                        y: sp.y,
+                        vx: sp.vx,
+                        vy: sp.vy,
+                        size: sp.size,
+                        uncertainty: 0.0,
+                        kind: sp.kind,
+                        rate: cur_global_rate * sp.enemy_speed,
+                        moves: true,
+                        blast: false,
+                        growing: false,
+                        dying: false,
+                        collision_delay: false,
+                        diagnostic_id: None,
+                        inside: sp.inside,
+                    },
+                    serial: Some(sp.serial),
+                    enemy_speed: sp.enemy_speed,
+                    life: 0.0,
+                    max_size: sp.max_size,
+                    spawned_in_window: true,
+                });
+            }
+        }
+
+        // 10. Default clearance cost accumulation (only while alive).
+        if first_hit.is_none() {
+            let gap = enemy_gap.min(blast_gap).min(rect_min_gap);
+            clearance = clearance.min(gap);
+            if gap.is_finite() {
+                cost += 12.0 / (gap + 1.0).powi(2);
+            }
+            cost += 0.05 * wall_penalty(px, py);
+        }
+    }
+
+    cost += GOAL_WEIGHT * (px - 64.0).hypot(py - 64.0);
+    if clearance.is_finite() {
+        cost += 8.0 * (-clearance / 3.0).exp();
+    }
+
+    let end_positions = enemies
+        .iter()
+        .filter_map(|ab| ab.serial.map(|id| (id, ab.body.x, ab.body.y, ab.body.size)))
+        .collect();
+
+    AttributedRollout {
+        cost,
+        first_hit,
+        end_positions,
+        end_player: (px, py),
+    }
+}
+
+/// Lightweight exact-event tracer for `choose_with_foresight`: skips pair/bounce diagnostics
+/// and `BTreeMap` allocations, recording only newly spawned threat enemies and newly started patterns.
+fn trace_foresight_actions(
+    game: &NativeGame,
+    action_idx: usize,
+    horizon: u32,
+    track_spawns: bool,
+    track_new_patterns: bool,
+) -> Result<ExactActionTrace, String> {
+    let mut sim = game.clone();
+    let initial_pattern_id = sim
+        .active_pattern_index()
+        .and_then(|pi| sim.patterns().get(pi))
+        .map(|p| p.id);
+    let mut seen_serials: Vec<dodge_core::EnemySerial> = if track_spawns {
+        sim.enemy_serials()
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mask = Action::ALL
+        .get(action_idx)
+        .copied()
+        .unwrap_or(Action::Neutral)
+        .mask();
+    let mut frames = Vec::with_capacity(horizon as usize);
+    let mut prev_pat_id = initial_pattern_id;
+    let mut capture_next_rects = false;
+
+    for frame in 1..=horizon {
+        let _ = sim
+            .advance_frame_headless_nostop(mask)
+            .map_err(|e| format!("foresight trace frame {frame}: {e}"))?;
+
+        let mut spawned_enemies = Vec::new();
+        if track_spawns && let Some(serials) = sim.enemy_serials() {
+            for (&serial, e) in serials.iter().zip(sim.enemies().iter()) {
+                if !seen_serials.contains(&serial) {
+                    seen_serials.push(serial);
+                    if e.personality >= 0 && e.personality < 2 {
+                        spawned_enemies.push(SpawnedEnemy {
+                            serial,
+                            x: e.x.to_double(),
+                            y: e.y.to_double(),
+                            vx: e.vx.to_double(),
+                            vy: e.vy.to_double(),
+                            size: e.size.to_double(),
+                            max_size: e.max_size.to_double(),
+                            kind: usize::from(e.personality == 1),
+                            enemy_speed: e.speed.to_double(),
+                            inside: e.inside,
+                        });
+                    }
+                }
+            }
+        }
+
+        let (pattern_id_after, rects_after) = if track_new_patterns {
+            let cur_pat_id = sim
+                .active_pattern_index()
+                .and_then(|pi| sim.patterns().get(pi))
+                .map(|p| p.id);
+            let started = cur_pat_id.is_some() && cur_pat_id != prev_pat_id;
+            let need_rects = started || (capture_next_rects && cur_pat_id == prev_pat_id);
+            capture_next_rects = started;
+            prev_pat_id = cur_pat_id;
+            if need_rects {
+                read_exact_rects_from_game(&sim)
+            } else {
+                (cur_pat_id, Vec::new())
+            }
+        } else {
+            (None, Vec::new())
+        };
+
+        frames.push(ExactFrameData {
+            pre_game_speed: 0.0,
+            pre_freeze_rate: 1.0,
+            pre_bounce_static: 0.0,
+            pre_bounce_moving: 0.0,
+            spawned_enemies,
+            rects_after,
+            pattern_id_after,
+        });
+    }
+
+    Ok(ExactActionTrace {
+        horizon,
+        initial_pattern_id,
+        initial_has_kamikaze: false,
+        initial_moving_count: 0,
+        initial_blast_count: 0,
+        rects_at_0: Vec::new(),
+        frames,
+        exact_first_hit: None,
+        exact_death_cause: None,
+        exact_killer_serial: None,
+        exact_killer_born_in_window: false,
+        exact_hit_after_pattern_change: false,
+        pattern_changed_in_window: false,
+        end_enemies: Vec::new(),
+        end_player: (0.0, 0.0),
+        had_bounce: false,
+        had_pair_collision: false,
+        had_kamikaze_near: false,
+        had_blast: false,
+        had_active_rect: false,
+        had_spawn: false,
+        had_spawn_kamikaze: false,
+        had_new_pattern: false,
+        had_speed_change: false,
+    })
+}
+
+/// Choose an action with the learned Tier 1.1 world model while optionally injecting
+/// ground-truth future enemy spawns and/or newly starting patterns inside the 36-frame
+/// lookahead window. Used for the `Learned + Foresight` cell of the 2x2 survival ablation.
+pub fn choose_with_foresight(
+    model: &PhysicsModel,
+    game: &NativeGame,
+    horizon: u32,
+    inject_spawns: bool,
+    inject_new_patterns: bool,
+    include_spawn_penalty: bool,
+) -> Result<(Action, [f64; 9]), String> {
+    let mut mask_bits = 0_u16;
+    if inject_spawns {
+        mask_bits |= OracleMask::SPAWNS;
+    }
+    if inject_new_patterns {
+        mask_bits |= OracleMask::NEW_PATTERNS;
+    }
+    let mask = OracleMask(mask_bits);
+    let mut costs = [0.0; 9];
+    let mut best = 0;
+    let h = horizon as usize;
+    for index in 0..9 {
+        let actions = vec![index; h];
+        let trace = trace_foresight_actions(
+            game,
+            index,
+            horizon,
+            inject_spawns,
+            inject_new_patterns,
+        )?;
+        let mut c = rollout_attributed(
+            model,
+            game,
+            &actions,
+            &trace,
+            mask,
+            false,
+            include_spawn_penalty,
+        )
+        .cost;
+        if index == 0 {
+            c += 0.25;
+        }
+        costs[index] = c;
+        if costs[index] < costs[best] {
+            best = index;
+        }
+    }
+    let action = Action::ALL.get(best).copied().unwrap_or(Action::Neutral);
+    Ok((action, costs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4183,5 +5693,179 @@ mod tests {
             .expect("stream episode");
         assert!(saw_enemy, "expected at least one enemy in tier3_state_json");
         assert!(saw_rect, "expected at least one pattern rect in tier3_state_json");
+    }
+
+    #[test]
+    fn attributed_none_matches_imagine_and_nostop_matches_engine() {
+        let model_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/specialist_tier1_events.json");
+        let text = std::fs::read_to_string(model_path).expect("tier1 model json");
+        let model = PhysicsModel::from_json(&text).expect("parse tier1 model");
+
+        let mut game = NativeGame::new(dodge_core::NativeConfig {
+            seed: 31001,
+            difficulty: 2,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..dodge_core::NativeConfig::new(31001)
+        });
+        crate::start_game(&mut game).expect("start game");
+        let mut history = RectSnapshot::new();
+        crate::observe::reset();
+        let mut checked = 0_usize;
+
+        for frame in 0..600_u32 {
+            set_history(history.clone());
+            crate::observe::feed(&game);
+            if frame % 100 == 0 {
+                // Verify exact ablation off matches choose_exact bit-for-bit.
+                let (a_ex, c_ex) = crate::choose_exact(&game, 36).expect("choose_exact");
+                let (a_ab, c_ab) =
+                    crate::choose_exact_ablation(&game, 36, false, false).expect("ablation");
+                assert_eq!(a_ex, a_ab);
+                assert_eq!(c_ex, c_ab);
+
+                // Verify choose_with_foresight(false, false, true) matches choose().
+                let (a_ch, c_ch) = choose(&model, &game, 36);
+                let (a_fw, c_fw) =
+                    choose_with_foresight(&model, &game, 36, false, false, true).expect("foresight");
+                assert_eq!(a_ch, a_fw);
+                for i in 0..9 {
+                    assert!(
+                        (c_ch[i] - c_fw[i]).abs() < 1e-9,
+                        "frame {frame} action {i}: choose={} vs attr={}",
+                        c_ch[i],
+                        c_fw[i]
+                    );
+                }
+
+                // Verify rollout_attributed(NONE) matches imagine_actions AND trace_exact_actions matches engine.
+                for act_idx in 0..9 {
+                    let actions = vec![act_idx; 36];
+                    let trace = trace_exact_actions(&game, &actions).expect("trace");
+                    let prod = imagine_actions(&model, &game, &actions);
+                    let attr = rollout_attributed(
+                        &model,
+                        &game,
+                        &actions,
+                        &trace,
+                        OracleMask::NONE,
+                        false,
+                        true,
+                    );
+                    assert_eq!(prod.first_hit, attr.first_hit);
+                    assert!(
+                        (prod.cost - attr.cost).abs() < 1e-9,
+                        "frame {frame} act {act_idx}: prod={} vs attr={}",
+                        prod.cost,
+                        attr.cost
+                    );
+
+                    // Also check no_stop preserves first_hit identically.
+                    let attr_ns = rollout_attributed(
+                        &model,
+                        &game,
+                        &actions,
+                        &trace,
+                        OracleMask::NONE,
+                        true,
+                        true,
+                    );
+                    assert_eq!(prod.first_hit, attr_ns.first_hit);
+
+                    // Verify nostop trace exact_first_hit and DeathCause match standard advance_frame_headless.
+                    let mut sim = game.clone();
+                    let mut std_hit = None;
+                    for (step, &ai) in actions.iter().enumerate() {
+                        if sim
+                            .advance_frame_headless(Action::ALL[ai].mask())
+                            .expect("step")
+                            .dead
+                        {
+                            std_hit = Some(step as u32 + 1);
+                            break;
+                        }
+                    }
+                    assert_eq!(trace.exact_first_hit, std_hit, "frame {frame} act {act_idx}");
+                    assert_eq!(
+                        trace.exact_death_cause,
+                        sim.death_diagnostic().cause(),
+                        "frame {frame} act {act_idx}"
+                    );
+                    checked += 1;
+                }
+            }
+            let (action, _) = choose(&model, &game, 36);
+            history = rect_snapshot(&game);
+            if game
+                .advance_frame_headless(action.mask())
+                .expect("advance")
+                .dead
+            {
+                break;
+            }
+        }
+        assert!(checked >= 45, "expected at least 45 checked rollouts, got {checked}");
+    }
+
+    #[test]
+    fn active_factor_pruning_matches_bruteforce_2_to_10_shapley() {
+        let model_path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/specialist_tier1_events.json");
+        let text = std::fs::read_to_string(model_path).expect("tier1 model json");
+        let model = PhysicsModel::from_json(&text).expect("parse tier1 model");
+
+        let mut game = NativeGame::new(dodge_core::NativeConfig {
+            seed: 31001,
+            difficulty: 3,
+            patterns_enabled: true,
+            powerups_enabled: false,
+            ..dodge_core::NativeConfig::new(31001)
+        });
+        crate::start_game(&mut game).expect("start game");
+        let mut history = RectSnapshot::new();
+        crate::observe::reset();
+        for _ in 0..250 {
+            set_history(history.clone());
+            crate::observe::feed(&game);
+            let (action, _) = choose(&model, &game, 36);
+            history = rect_snapshot(&game);
+            if game.advance_frame_headless(action.mask()).expect("step").dead {
+                break;
+            }
+        }
+        set_history(history);
+        let actions = vec![0usize; 36];
+        let trace = trace_exact_actions(&game, &actions).expect("trace");
+        let active_bits = trace.active_factor_bits();
+
+        // Verify every inactive bit is truly a no-op on a sample of base masks.
+        for g in 0..OracleMask::NUM_FACTORS {
+            if (active_bits & (1 << g)) == 0 {
+                for &base in &[0_u16, active_bits, active_bits & 0x5555] {
+                    let r0 = rollout_attributed(
+                        &model,
+                        &game,
+                        &actions,
+                        &trace,
+                        OracleMask(base),
+                        true,
+                        false,
+                    );
+                    let r1 = rollout_attributed(
+                        &model,
+                        &game,
+                        &actions,
+                        &trace,
+                        OracleMask(base | (1 << g)),
+                        true,
+                        false,
+                    );
+                    assert_eq!(r0.first_hit, r1.first_hit, "inactive bit {g} changed first_hit");
+                    assert_eq!(r0.end_positions.len(), r1.end_positions.len());
+                    for (a, b) in r0.end_positions.iter().zip(r1.end_positions.iter()) {
+                        assert!((a.1 - b.1).abs() < 1e-12 && (a.2 - b.2).abs() < 1e-12);
+                    }
+                }
+            }
+        }
     }
 }

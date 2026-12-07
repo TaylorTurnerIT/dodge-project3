@@ -1,0 +1,156 @@
+{
+  "data_frac": 0.1,
+  "seeds": [
+    1907,
+    1908,
+    1909
+  ],
+  "summary": {
+    "baseline_10pct": {
+      "n_seeds": 3,
+      "val_p_rmse_mean": 0.004069,
+      "val_p_rmse_std": 1e-05,
+      "rollout_30f_px_mean": 1.3337,
+      "rollout_30f_px_std": 0.0075,
+      "best_epochs": [
+        40,
+        40,
+        40
+      ]
+    },
+    "d4_only_10pct": {
+      "n_seeds": 3,
+      "val_p_rmse_mean": 0.004058,
+      "val_p_rmse_std": 2.1e-05,
+      "rollout_30f_px_mean": 1.3343,
+      "rollout_30f_px_std": 0.0088,
+      "best_epochs": [
+        39,
+        40,
+        40
+      ]
+    },
+    "full_10pct": {
+      "n_seeds": 3,
+      "val_p_rmse_mean": 0.004561,
+      "val_p_rmse_std": 1.8e-05,
+      "rollout_30f_px_mean": 1.4927,
+      "rollout_30f_px_std": 0.0071,
+      "best_epochs": [
+        39,
+        40,
+        40
+      ]
+    }
+  },
+  "runs": [
+    {
+      "variant": "baseline_10pct",
+      "seed": 1907,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004054176155477762,
+      "rollout_30f_px": 1.3297277688980103,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.021304510533809662,
+      "elapsed_sec": 2.801
+    },
+    {
+      "variant": "baseline_10pct",
+      "seed": 1908,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004075022879987955,
+      "rollout_30f_px": 1.327207088470459,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.021275874227285385,
+      "elapsed_sec": 2.784
+    },
+    {
+      "variant": "baseline_10pct",
+      "seed": 1909,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004076691344380379,
+      "rollout_30f_px": 1.344299077987671,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.021258831024169922,
+      "elapsed_sec": 2.993
+    },
+    {
+      "variant": "d4_only_10pct",
+      "seed": 1907,
+      "train_samples": 43957,
+      "best_epoch": 39,
+      "best_val_p_rmse": 0.004029372241348028,
+      "rollout_30f_px": 1.3221969604492188,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.021259231492877007,
+      "elapsed_sec": 2.792
+    },
+    {
+      "variant": "d4_only_10pct",
+      "seed": 1908,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004079828038811684,
+      "rollout_30f_px": 1.34281587600708,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.02126920409500599,
+      "elapsed_sec": 2.81
+    },
+    {
+      "variant": "d4_only_10pct",
+      "seed": 1909,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004063360393047333,
+      "rollout_30f_px": 1.3380193710327148,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.02121998928487301,
+      "elapsed_sec": 2.811
+    },
+    {
+      "variant": "full_10pct",
+      "seed": 1907,
+      "train_samples": 43957,
+      "best_epoch": 39,
+      "best_val_p_rmse": 0.004559656605124474,
+      "rollout_30f_px": 1.4845051765441895,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.022938352078199387,
+      "elapsed_sec": 2.92
+    },
+    {
+      "variant": "full_10pct",
+      "seed": 1908,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004540122579783201,
+      "rollout_30f_px": 1.491789698600769,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.02292158454656601,
+      "elapsed_sec": 2.868
+    },
+    {
+      "variant": "full_10pct",
+      "seed": 1909,
+      "train_samples": 43957,
+      "best_epoch": 40,
+      "best_val_p_rmse": 0.004583869595080614,
+      "rollout_30f_px": 1.5018733739852905,
+      "coast_val_p_rmse": 0.009994552470743656,
+      "coast_rollout_30f_px": 5.667422294616699,
+      "learned_gamma": 0.022879643365740776,
+      "elapsed_sec": 2.921
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 {
   "mode": "hnn_recorded",
   "split": "test",
-  "data_dir": "/tmp/t11_vlm_test",
-  "trainable_params": 4738,
-  "total_params": 4738,
+  "data_dir": "generated/vlm_test",
+  "trainable_params": 12498,
+  "total_params": 12498,
   "mean_ms_per_sample": null,
   "samples": 7200,
   "top1_acc": 0.9669444444444445,

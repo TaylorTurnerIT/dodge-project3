@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 696" width="1120" height="696">
+<defs>
+  <pattern id="dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <circle cx="10" cy="10" r="1.25" fill="#d9d8e4" />
+  </pattern>
+  <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="116%">
+    <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#181726" flood-opacity="0.06" />
+  </filter>
+  <filter id="pill-shadow" x="-10%" y="-15%" width="120%" height="140%">
+    <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#181726" flood-opacity="0.05" />
+  </filter>
+  <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#8e8d9e" />
+  </marker>
+  <marker id="arrow-stream" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7467d4" />
+  </marker>
+</defs>
+  <defs>
+    <pattern id="hatch-dark" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#7c2d3a" stroke-opacity="0.16" stroke-width="2.2" />
+    </pattern>
+    <pattern id="hatch-light" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2.2" />
+    </pattern>
+    <pattern id="hatch-bg" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#9e3b49" stroke-opacity="0.09" stroke-width="2" />
+    </pattern>
+    <linearGradient id="heat-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <stop offset="0.0%" stop-color="#f7f7fa" />
+    <stop offset="10.0%" stop-color="#fef0d9" />
+    <stop offset="26.7%" stop-color="#fdd49e" />
+    <stop offset="46.7%" stop-color="#fdbb84" />
+    <stop offset="66.7%" stop-color="#fc8d59" />
+    <stop offset="86.7%" stop-color="#e34a33" />
+    <stop offset="100.0%" stop-color="#b30000" />
+    </linearGradient>
+  </defs>
+<style>
+  .sans { font-family: "IBM Plex Sans", "IBM Plex Math", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mono { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; }
+  .pill-txt { font-family: "IBM Plex Mono", "IBM Plex Math", ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: #24232e; }
+  .edge-line { fill: none; stroke: #8e8d9e; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .stream-line { fill: none; stroke: #7467d4; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .loop-line { fill: none; stroke: #7467d4; stroke-width: 1.8; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<rect width="1120" height="696" fill="#ffffff" />
+<rect x="8" y="10" width="22" height="18" rx="4" fill="#f2f4f8" stroke="#4f5b73" stroke-width="2" />
+<text x="37.0" y="24.0" class="sans" font-size="15.5" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">Simulated (solid)</text>
+<rect x="200" y="10" width="22" height="18" rx="4" fill="#fdf2f3" stroke="#9e3b49" stroke-width="2" stroke-dasharray="4 2.5" />
+<rect x="201" y="11" width="20" height="16" rx="3" fill="url(#hatch-dark)" />
+<text x="229.0" y="24.0" class="sans" font-size="15.5" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">Not simulated (hatched)</text>
+<text x="760.0" y="22.5" class="sans" font-size="15.5" font-weight="600" fill="#6c6b7d" text-anchor="end" xml:space="preserve">36-frame error share:</text>
+<rect x="772.0" y="9.0" width="340.0" height="16.0" rx="4" fill="url(#heat-grad)" stroke="#9a99ab" stroke-width="1.2" />
+<text x="772.0" y="40.5" class="mono" font-size="15.0" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">0%</text>
+<text x="885.3" y="40.5" class="mono" font-size="15.0" font-weight="600" fill="#6c6b7d" text-anchor="middle" xml:space="preserve">10%</text>
+<text x="998.7" y="40.5" class="mono" font-size="15.0" font-weight="600" fill="#6c6b7d" text-anchor="middle" xml:space="preserve">20%</text>
+<text x="1112.0" y="40.5" class="mono" font-size="15.0" font-weight="600" fill="#6c6b7d" text-anchor="end" xml:space="preserve">30%+</text>
+<rect x="6.0" y="54.0" width="750.0" height="384.0" rx="12" fill="#f9fafc" stroke="#5c6982" stroke-width="2.1" />
+<rect x="16.0" y="63.0" width="114" height="26" rx="6" fill="#3a465c" />
+<text x="73.0" y="81.0" class="sans" font-size="15.0" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">SIMULATED</text>
+<text x="140.0" y="81.0" class="sans" font-size="15.5" font-weight="600" fill="#3a465c" text-anchor="start" xml:space="preserve">7 learned networks (46.2%) + fixed bookkeeping (25.8%) = 72.0%</text>
+<rect x="18.0" y="98.0" width="698.0" height="232.0" rx="10" fill="#ffffff" stroke="#b9c0d0" stroke-width="1.5" />
+<rect x="28.0" y="108.0" width="219.3" height="95.0" rx="9" fill="#f7f7fa" stroke="#b8bcc8" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="237.3" y="133.0" class="mono" font-size="19.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">0.0%</text>
+<text x="39.0" y="133.0" class="sans" font-size="16.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Player</text>
+<text x="39.0" y="156.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">36f drift: 0.0002 px</text>
+<text x="39.0" y="175.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">38 params · 0.0% pos.</text>
+<rect x="257.3" y="108.0" width="219.3" height="95.0" rx="9" fill="#fdb982" stroke="#b17d58" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="466.7" y="133.0" class="mono" font-size="19.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">14.3%</text>
+<text x="268.3" y="133.0" class="sans" font-size="16.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Enemy Flight</text>
+<text x="268.3" y="156.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">48.7% of pos. drift</text>
+<text x="268.3" y="175.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">act. rate: 0.7%</text>
+<rect x="486.7" y="108.0" width="219.3" height="95.0" rx="9" fill="#fee8c8" stroke="#b19d88" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="696.0" y="133.0" class="mono" font-size="19.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">4.4%</text>
+<text x="497.7" y="133.0" class="sans" font-size="16.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Rectangles</text>
+<text x="497.7" y="156.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">6.9% of pos. drift</text>
+<text x="497.7" y="175.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">act. rate: 0.4%</text>
+<line x1="109.4" y1="211.5" x2="624.6" y2="211.5" stroke="#8e8d9e" stroke-width="1.6" />
+<line x1="137.7" y1="203.0" x2="137.7" y2="211.5" stroke="#8e8d9e" stroke-width="1.6" />
+<line x1="367.0" y1="203.0" x2="367.0" y2="211.5" stroke="#8e8d9e" stroke-width="1.6" />
+<line x1="596.3" y1="203.0" x2="596.3" y2="211.5" stroke="#8e8d9e" stroke-width="1.6" />
+<path d="M 109.4 211.5 L 109.4 221.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 281.1 211.5 L 281.1 221.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 452.9 211.5 L 452.9 221.0" class="edge-line" marker-end="url(#arrow)" />
+<path d="M 624.6 211.5 L 624.6 221.0" class="edge-line" marker-end="url(#arrow)" />
+<rect x="28.0" y="221.0" width="162.8" height="98.0" rx="9" fill="#fddaaa" stroke="#b19473" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="180.8" y="246.0" class="mono" font-size="17.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">7.0%</text>
+<text x="39.0" y="246.0" class="sans" font-size="15.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Kamikaze</text>
+<text x="39.0" y="269.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">9.7% pos.</text>
+<text x="39.0" y="288.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">act. rate: 0.6%</text>
+<rect x="199.8" y="221.0" width="162.8" height="98.0" rx="9" fill="#fdcd97" stroke="#b18b66" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="352.5" y="246.0" class="mono" font-size="17.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">9.6%</text>
+<text x="210.8" y="246.0" class="sans" font-size="15.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Rebound</text>
+<text x="210.8" y="269.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">32.0% pos.</text>
+<text x="210.8" y="288.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">act. rate: 1.6%</text>
+<rect x="371.5" y="221.0" width="162.8" height="98.0" rx="9" fill="#fdca93" stroke="#b18963" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="524.2" y="246.0" class="mono" font-size="17.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">10.4%</text>
+<text x="382.5" y="246.0" class="sans" font-size="15.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Collision</text>
+<text x="382.5" y="269.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">22.2% false al.</text>
+<text x="382.5" y="288.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">act. rate: 0.8%</text>
+<rect x="543.2" y="221.0" width="162.8" height="98.0" rx="9" fill="#f8f6f4" stroke="#b8bcc8" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="696.0" y="246.0" class="mono" font-size="17.5" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">0.6%</text>
+<text x="554.2" y="246.0" class="sans" font-size="15.5" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Lifecycle</text>
+<text x="554.2" y="269.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">0.5% misses</text>
+<text x="554.2" y="288.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">act. rate: 0.0%</text>
+<path d="M 716.0 270.0 L 731.0 270.0 L 731.0 155.5 L 716.0 155.5" class="loop-line" marker-end="url(#arrow-stream)" />
+<g transform="rotate(-90 745.0 212.8)">
+<text x="745.0" y="217.8" class="sans" font-size="15.0" font-weight="600" fill="#7467d4" text-anchor="middle" xml:space="preserve">36 frames (t to t+1)</text>
+</g>
+<rect x="18.0" y="342.0" width="726.0" height="84.0" rx="9" fill="#e44c34" stroke="#9f3323" stroke-width="1.8" filter="url(#card-shadow)" />
+<text x="734.0" y="367.0" class="mono" font-size="20.0" font-weight="700" fill="#ffffff" text-anchor="end" xml:space="preserve">25.8%</text>
+<text x="29.0" y="367.0" class="sans" font-size="16.5" font-weight="700" fill="#ffffff" text-anchor="start" xml:space="preserve">Fixed Geometry &amp; Bookkeeping (non-neural residual)</text>
+<text x="29.0" y="390.0" class="sans" font-size="15.0" font-weight="500" fill="#fde8e2" text-anchor="start" xml:space="preserve">39.7% of false alarms · 43.3% of &gt;1f timing · 2.4% of pos. drift</text>
+<text x="29.0" y="409.5" class="sans" font-size="15.0" font-weight="500" fill="#fde8e2" text-anchor="start" xml:space="preserve">dying-enemy 1-frame lag, sync vs. seq. pair order, omitted wall crush</text>
+<rect x="770.0" y="54.0" width="344.0" height="384.0" rx="12" fill="#fdf7f7" stroke="#9e3b49" stroke-width="2.1" stroke-dasharray="8 5" />
+<rect x="771.0" y="55.0" width="342.0" height="382.0" rx="11" fill="url(#hatch-bg)" pointer-events="none" />
+<rect x="780.0" y="63.0" width="150" height="26" rx="6" fill="#9e3b49" />
+<text x="855.0" y="81.0" class="sans" font-size="15.0" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">NOT SIMULATED</text>
+<text x="1102.0" y="81.0" class="sans" font-size="15.5" font-weight="700" fill="#7c2432" text-anchor="end" xml:space="preserve">28.0% of errors</text>
+<rect x="782.0" y="100.0" width="320.0" height="134.0" rx="9" fill="#d73726" stroke="#962519" stroke-width="2.1" stroke-dasharray="6 4" filter="url(#card-shadow)" />
+<rect x="783.0" y="101.0" width="318.0" height="132.0" rx="8" fill="url(#hatch-light)" pointer-events="none" />
+<text x="1092.0" y="125.0" class="mono" font-size="21.0" font-weight="700" fill="#ffffff" text-anchor="end" xml:space="preserve">27.5%</text>
+<text x="793.0" y="125.0" class="sans" font-size="16.5" font-weight="700" fill="#ffffff" text-anchor="start" xml:space="preserve">New Enemy Spawns</text>
+<text x="793.0" y="148.0" class="sans" font-size="15.0" font-weight="500" fill="#fde8e2" text-anchor="start" xml:space="preserve">59.5% of all missed hits</text>
+<text x="793.0" y="167.5" class="sans" font-size="15.0" font-weight="500" fill="#fde8e2" text-anchor="start" xml:space="preserve">98.7% miss rate on spawned killer</text>
+<text x="793.0" y="187.0" class="sans" font-size="15.0" font-weight="500" fill="#fde8e2" text-anchor="start" xml:space="preserve">no spawn timer or RNG in Tier 3</text>
+<text x="793.0" y="206.5" class="sans" font-size="15.0" font-weight="500" fill="#fde8e2" text-anchor="start" xml:space="preserve">largest single error source</text>
+<rect x="782.0" y="248.0" width="320.0" height="86.0" rx="9" fill="#f8f6f7" stroke="#b8bcc8" stroke-width="2.1" stroke-dasharray="6 4" filter="url(#card-shadow)" />
+<rect x="783.0" y="249.0" width="318.0" height="84.0" rx="8" fill="url(#hatch-dark)" pointer-events="none" />
+<text x="1092.0" y="273.0" class="mono" font-size="19.0" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">0.3%</text>
+<text x="793.0" y="273.0" class="sans" font-size="16.0" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">Speed Escalation</text>
+<text x="793.0" y="296.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">0.3% of 36f pos. drift</text>
+<text x="793.0" y="315.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">game speed held fixed for 36f</text>
+<rect x="782.0" y="348.0" width="320.0" height="78.0" rx="9" fill="#f7f7f8" stroke="#b8bcc8" stroke-width="2.1" stroke-dasharray="6 4" filter="url(#card-shadow)" />
+<rect x="783.0" y="349.0" width="318.0" height="76.0" rx="8" fill="url(#hatch-dark)" pointer-events="none" />
+<text x="1092.0" y="373.0" class="mono" font-size="19.0" font-weight="700" fill="#1e1d26" text-anchor="end" xml:space="preserve">0.2%</text>
+<text x="793.0" y="373.0" class="sans" font-size="16.0" font-weight="700" fill="#1e1d26" text-anchor="start" xml:space="preserve">New Patterns</text>
+<text x="793.0" y="396.0" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">77.7% miss rate on new pattern</text>
+<text x="793.0" y="415.5" class="sans" font-size="15.0" font-weight="500" fill="#4b4a59" text-anchor="start" xml:space="preserve">active in 3.7% of windows</text>
+<text x="8.0" y="466.0" class="sans" font-size="15.5" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">100% Error Attribution Split (4,709 errors / 101,500 held-out test rollouts = 4.64% error rate; exact 10-factor Shapley)</text>
+<clipPath id="bar-clip"><rect x="6.0" y="475.0" width="1108.0" height="34.0" rx="7" /></clipPath>
+<g clip-path="url(#bar-clip)">
+<rect x="6.0" y="475.0" width="512.0" height="34.0" fill="#f5a76c" />
+<rect x="518.0" y="475.0" width="285.9" height="34.0" fill="#de5c41" />
+<rect x="803.9" y="475.0" width="310.1" height="34.0" fill="#a82624" />
+<rect x="803.9" y="475.0" width="310.1" height="34.0" fill="url(#hatch-light)" />
+<line x1="518.0" y1="475.0" x2="518.0" y2="509.0" stroke="#ffffff" stroke-width="2" />
+<line x1="803.9" y1="475.0" x2="803.9" y2="509.0" stroke="#ffffff" stroke-width="2" />
+</g>
+<rect x="6.0" y="475.0" width="1108.0" height="34.0" rx="7" fill="none" stroke="#6a6978" stroke-width="1.3" />
+<text x="262.0" y="497.5" class="sans" font-size="15.5" font-weight="700" fill="#1e1d26" text-anchor="middle" xml:space="preserve">Learned networks: 46.2%</text>
+<text x="660.9" y="497.5" class="sans" font-size="15.5" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">Bookkeeping: 25.8%</text>
+<text x="958.9" y="497.5" class="sans" font-size="15.5" font-weight="700" fill="#ffffff" text-anchor="middle" xml:space="preserve">Not simulated: 28.0%</text>
+<rect x="6.0" y="524.0" width="1108.0" height="166.0" rx="11" fill="#fafafc" stroke="#8e94a5" stroke-width="1.6" />
+<text x="20.0" y="548.0" class="sans" font-size="16.0" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">2×2 Uncapped Survival Strip (48 held-out test games, 0/48 capped, identical clearance cost, no spawn table)</text>
+<text x="20.0" y="581.0" class="sans" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">Exact + foresight</text>
+<rect x="210.0" y="566.0" width="392.3" height="21" rx="4" fill="#3b5b92" stroke="#3a3d4a" stroke-width="1.0" />
+<polygon points="464.6,571.5 469.6,576.5 464.6,581.5 459.6,576.5" fill="#ffffff" stroke="#1e1d26" stroke-width="1.3" />
+<text x="611.3" y="581.5" class="mono" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">157.5k (med 102.2k)</text>
+<text x="20.0" y="611.0" class="sans" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">Exact, no foresight</text>
+<rect x="210.0" y="596.0" width="266.3" height="21" rx="4" fill="#7d9bc9" stroke="#3a3d4a" stroke-width="1.0" stroke-dasharray="5 3" />
+<polygon points="395.1,601.5 400.1,606.5 395.1,611.5 390.1,606.5" fill="#ffffff" stroke="#1e1d26" stroke-width="1.3" />
+<text x="485.3" y="611.5" class="mono" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">106.9k (med 74.3k)</text>
+<text x="20.0" y="641.0" class="sans" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">Tier 1.1 + foresight</text>
+<rect x="210.0" y="626.0" width="175.4" height="21" rx="4" fill="#d95f3b" stroke="#3a3d4a" stroke-width="1.0" />
+<polygon points="370.2,631.5 375.2,636.5 370.2,641.5 365.2,636.5" fill="#ffffff" stroke="#1e1d26" stroke-width="1.3" />
+<text x="394.4" y="641.5" class="mono" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">70.4k (med 64.3k)</text>
+<text x="20.0" y="671.0" class="sans" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">Tier 1.1, no foresight</text>
+<rect x="210.0" y="656.0" width="152.8" height="21" rx="4" fill="#f2a679" stroke="#3a3d4a" stroke-width="1.0" stroke-dasharray="5 3" />
+<polygon points="318.3,661.5 323.3,666.5 318.3,671.5 313.3,666.5" fill="#ffffff" stroke="#1e1d26" stroke-width="1.3" />
+<text x="371.8" y="671.5" class="mono" font-size="15.0" font-weight="600" fill="#24232e" text-anchor="start" xml:space="preserve">61.3k (med 43.5k)</text>
+<rect x="830.0" y="562.0" width="270.0" height="118.0" rx="8" fill="#ffffff" stroke="#c3c7d4" stroke-width="1.4" />
+<text x="841.0" y="584.0" class="sans" font-size="15.5" font-weight="700" fill="#24232e" text-anchor="start" xml:space="preserve">Mean Survival Gap Split</text>
+<text x="841.0" y="607.0" class="sans" font-size="15.0" font-weight="700" fill="#b83227" text-anchor="start" xml:space="preserve">Dynamics + bookk.: 69.0%</text>
+<text x="841.0" y="628.0" class="sans" font-size="15.0" font-weight="700" fill="#3b5b92" text-anchor="start" xml:space="preserve">Spawn/pat. foresight: 31.0%</text>
+<text x="841.0" y="650.0" class="sans" font-size="15.0" font-weight="600" fill="#6c6b7d" text-anchor="start" xml:space="preserve">Deployed w/ table: 72.5k</text>
+<polygon points="846.0,660.5 851.0,665.5 846.0,670.5 841.0,665.5" fill="#ffffff" stroke="#1e1d26" stroke-width="1.3" />
+<text x="857.0" y="670.5" class="sans" font-size="15.0" font-weight="400" fill="#6c6b7d" text-anchor="start" xml:space="preserve">marks median survival</text>
+</svg>

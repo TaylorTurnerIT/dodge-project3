@@ -1498,10 +1498,38 @@ pub fn choose_exact(game: &NativeGame, horizon: u32) -> Result<(Action, [f64; 9]
     Ok((decision.action, decision.costs.unwrap_or([f64::INFINITY; 9])))
 }
 
+/// Exact-physics lookahead with optional suppression of future enemy births and/or
+/// newly starting patterns inside the lookahead window (identical default clearance cost).
+pub fn choose_exact_ablation(
+    game: &NativeGame,
+    horizon: u32,
+    suppress_spawns: bool,
+    suppress_new_patterns: bool,
+) -> Result<(Action, [f64; 9]), String> {
+    let decision = exact_lookahead_ablation(
+        game,
+        horizon,
+        false,
+        suppress_spawns,
+        suppress_new_patterns,
+    )?;
+    Ok((decision.action, decision.costs.unwrap_or([f64::INFINITY; 9])))
+}
+
 fn exact_lookahead(
     game: &NativeGame,
     horizon: u32,
     need_diagnostics: bool,
+) -> Result<Decision, String> {
+    exact_lookahead_ablation(game, horizon, need_diagnostics, false, false)
+}
+
+fn exact_lookahead_ablation(
+    game: &NativeGame,
+    horizon: u32,
+    need_diagnostics: bool,
+    suppress_spawns: bool,
+    suppress_new_patterns: bool,
 ) -> Result<Decision, String> {
     let start = game.player();
     let mut best_action = Action::Neutral;
@@ -1529,9 +1557,16 @@ fn exact_lookahead(
         };
 
         for frame in 1..=horizon {
-            let result = sim
-                .advance_frame_headless(action.mask())
-                .map_err(|error| format!("exact lookahead frame {frame}: {error}"))?;
+            let result = if suppress_spawns || suppress_new_patterns {
+                sim.advance_frame_headless_ablation(
+                    action.mask(),
+                    suppress_spawns,
+                    suppress_new_patterns,
+                )
+            } else {
+                sim.advance_frame_headless(action.mask())
+            }
+            .map_err(|error| format!("exact lookahead frame {frame}: {error}"))?;
             if result.dead {
                 ttc = frame;
                 cost += 5_000.0 - 50.0 * f64::from(frame);
