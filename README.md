@@ -1,6 +1,18 @@
-# AI-4200/5200 Project 3: A Specialist vs. a Generalist
+<div align="center">
 
-**Authors:** Taylor Turner and Lucas Starkey
+# Privileged World-Model Planning vs. Vision-Language Control
+
+### AI-4200/5200 Project 3: A Specialist vs. a Generalist on *Dodge*
+
+**Taylor Turner** and **Lucas Starkey**
+
+[10-Page Manuscript (PDF)](paper/main.pdf) · [48×36 Research Poster (PDF)](poster/dodge_poster_48x36.pdf) · [Poster Source](poster/README.md) · [Verification Ledger](VERIFICATION.md)
+
+<a href="poster/dodge_poster_48x36.pdf">
+  <img src="poster/dodge_poster_preview.png" alt="Tiny World Model vs. Giant Vision-Language Model — Research Poster" width="100%" />
+</a>
+
+</div>
 
 ## Problem
 
@@ -335,9 +347,7 @@ All underlying Python and Rust commands were executed verbatim during training a
 ## Manuscript and Research Poster
 
 - **IEEE TAI Manuscript:** The complete 10-page manuscript is in [`paper/main.tex`](paper/main.tex) and [`paper/main.pdf`](paper/main.pdf) (compiled with `tectonic`).
-- **48×36 in Research Poster:** The print-ready PDF is in [`poster/dodge_poster_48x36.pdf`](poster/dodge_poster_48x36.pdf), with HTML source, game-frame assets, and rebuild scripts documented in [`poster/README.md`](poster/README.md).
-
-![Dodge Research Poster](poster/dodge_poster_preview.png)
+- **48×36 in Research Poster:** The print-ready PDF is in [`poster/dodge_poster_48x36.pdf`](poster/dodge_poster_48x36.pdf) (previewed at the top of this README), with HTML source, game-frame assets, and rebuild scripts documented in [`poster/README.md`](poster/README.md).
 
 ## Attribution, Licensing, and Background
 
