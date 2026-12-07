@@ -177,6 +177,9 @@ def train_lora_loop(
     seed: int = 1907,
     zero_shot_eval: bool = False,
     device: torch.device | None = None,
+    num_workers: int = 0,
+    resume_checkpoint: Path | None = None,
+    max_runtime_sec: float | None = None,
 ) -> dict:
     random.seed(seed)
     np.random.seed(seed)
@@ -194,11 +197,25 @@ def train_lora_loop(
         return collate_decision_batch(items, processor, upscale=upscale, input_mode=input_mode)
 
     gen = torch.Generator().manual_seed(seed)
+    pin = device.type == "cuda"
     train_loader = DataLoader(
-        train_ds, batch_size=batch_size, shuffle=True, generator=gen, collate_fn=collate_fn
+        train_ds,
+        batch_size=batch_size,
+        shuffle=True,
+        generator=gen,
+        collate_fn=collate_fn,
+        num_workers=max(0, int(num_workers)),
+        pin_memory=pin,
     )
     val_bs = val_batch_size or max(batch_size, 16)
-    val_loader = DataLoader(val_ds, batch_size=val_bs, shuffle=False, collate_fn=collate_fn)
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=val_bs,
+        shuffle=False,
+        collate_fn=collate_fn,
+        num_workers=max(0, int(num_workers)),
+        pin_memory=pin,
+    )
     val_vit_cache: list[tuple[dict[str, torch.Tensor], tuple[torch.Tensor, ...], torch.Tensor]] = []
 
     train_labels = train_ds.actions[train_ds.indices]
@@ -224,8 +241,33 @@ def train_lora_loop(
 
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
 
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    started = time.time()
+    best_score = (-1.0, -float("inf"))  # (val_macro_f1, -val_loss)
+    best_epoch = 0
+    stale = 0
+    history: list[dict] = []
+    start_epoch = 0
     zero_shot_summary = None
-    if zero_shot_eval:
+
+    if resume_checkpoint is not None and Path(resume_checkpoint).exists():
+        ckpt = torch.load(Path(resume_checkpoint), map_location="cpu", weights_only=False)
+        optimizer.load_state_dict(ckpt["optimizer"])
+        scheduler.load_state_dict(ckpt["scheduler"])
+        start_epoch = int(ckpt["next_epoch"])
+        best_score = tuple(ckpt["best_score"])
+        best_epoch = int(ckpt["best_epoch"])
+        stale = int(ckpt["stale"])
+        history = list(ckpt.get("history", []))
+        zero_shot_summary = ckpt.get("zero_shot")
+        print(
+            f"resumed training state from {resume_checkpoint} at epoch {start_epoch + 1}/{epochs} "
+            f"(best_epoch={best_epoch}, best_macro_f1={best_score[0]:.4f})",
+            flush=True,
+        )
+
+    if zero_shot_eval and start_epoch == 0:
         zs_loss, zs_metrics = evaluate_decision_model(
             model, val_loader, criterion, device, vit_cache=val_vit_cache
         )
@@ -240,15 +282,8 @@ def train_lora_loop(
             flush=True,
         )
 
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    started = time.time()
-    best_score = (-1.0, -float("inf"))  # (val_macro_f1, -val_loss)
-    best_epoch = 0
-    stale = 0
-    history: list[dict] = []
-
-    for epoch in range(epochs):
+    for epoch in range(start_epoch, epochs):
+        ep_start = time.time()
         model.train()
         optimizer.zero_grad()
         running_loss = 0.0
@@ -328,6 +363,65 @@ def train_lora_loop(
                 print(f"early stop at epoch {epoch + 1}; best epoch {best_epoch}", flush=True)
                 break
 
+        # Persist resumable latest checkpoint atomically after each completed epoch.
+        last_dir = out_dir / "last_adapter"
+        model.save_adapter(
+            last_dir,
+            extra_meta={
+                "seed": seed,
+                "epoch": epoch + 1,
+                "best_epoch": best_epoch,
+                "upscale": upscale,
+                "frame_stack": train_ds.frame_stack,
+                "input_mode": input_mode,
+            },
+        )
+        tmp_state = out_dir / "last_train_state.pt.tmp"
+        torch.save(
+            {
+                "next_epoch": epoch + 1,
+                "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "best_score": best_score,
+                "best_epoch": best_epoch,
+                "stale": stale,
+                "history": history,
+                "zero_shot": zero_shot_summary,
+            },
+            tmp_state,
+        )
+        tmp_state.replace(out_dir / "last_train_state.pt")
+        (out_dir / "history.json").write_text(
+            json.dumps(
+                {
+                    "model_id": model.model_id,
+                    "input_mode": input_mode,
+                    "seed": seed,
+                    "train_samples": len(train_ds),
+                    "val_samples": len(val_ds),
+                    "elapsed_sec": round(time.time() - started, 3),
+                    "best_epoch": best_epoch,
+                    "zero_shot": zero_shot_summary,
+                    "history": history,
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+
+        ep_elapsed = time.time() - ep_start
+        if (
+            max_runtime_sec is not None
+            and (epoch + 1) < epochs
+            and (time.time() - started + ep_elapsed * 1.15) > max_runtime_sec
+        ):
+            print(
+                f"stopping cleanly before deadline after epoch {epoch + 1}/{epochs} "
+                f"(elapsed={time.time() - started:.1f}s, last_ep={ep_elapsed:.1f}s, limit={max_runtime_sec:.1f}s)",
+                flush=True,
+            )
+            break
+
     trainable_n, total_n = model.parameter_counts()
     summary = {
         "model_id": model.model_id,
@@ -354,6 +448,7 @@ def main() -> None:
     parser.add_argument("--val-dir", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--resume-adapter", type=Path, default=None)
+    parser.add_argument("--resume-checkpoint", type=Path, default=None)
     parser.add_argument("--splits", type=Path, default=Path("splits.json"))
     parser.add_argument("--seed", type=int, default=1907)
     parser.add_argument("--epochs", type=int, default=5)
@@ -377,6 +472,9 @@ def main() -> None:
     parser.add_argument("--zero-shot-eval", action="store_true")
     parser.add_argument("--bf16", action="store_true")
     parser.add_argument("--fp16", action="store_true")
+    parser.add_argument("--gradient-checkpointing", action="store_true")
+    parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--max-runtime-sec", type=float, default=None)
     parser.add_argument("--max-train-samples", type=int, default=None)
     parser.add_argument("--max-val-samples", type=int, default=None)
     parser.add_argument("--threads", type=int, default=2)
@@ -387,7 +485,8 @@ def main() -> None:
     _check_not_test_leakage(args.val_dir, args.splits)
 
     dtype = torch.bfloat16 if args.bf16 else (torch.float16 if args.fp16 else None)
-    device_map = "auto" if torch.cuda.is_available() else None
+    # Single-GPU training works cleanly with direct `.to(cuda)` and avoids Accelerate hook overhead.
+    device_map = None if (torch.cuda.device_count() <= 1) else "auto"
 
     train_ds = FrameStackDataset(
         args.train_dir,
@@ -419,17 +518,25 @@ def main() -> None:
         input_mode=args.input_mode,
     )
 
+    resume_adapter = args.resume_adapter
+    if resume_adapter is None and args.resume_checkpoint is not None:
+        candidate = args.resume_checkpoint.parent / "last_adapter"
+        if candidate.exists():
+            resume_adapter = candidate
+
     model, processor = SinglePassQwenDecisionModel.from_pretrained(
         args.model_id,
-        adapter_dir=args.resume_adapter,
+        adapter_dir=resume_adapter,
         dtype=dtype,
         device_map=device_map,
-        apply_lora=(args.resume_adapter is None),
-        adapter_trainable=(args.resume_adapter is not None),
+        apply_lora=(resume_adapter is None),
+        adapter_trainable=(resume_adapter is not None),
         lora_r=args.lora_r,
         lora_alpha=args.lora_alpha,
         lora_dropout=args.lora_dropout,
     )
+    if args.gradient_checkpointing:
+        model.enable_gradient_checkpointing()
     trainable, total = model.parameter_counts()
     print(
         f"loaded {args.model_id} [input_mode={args.input_mode}]: "
@@ -456,6 +563,9 @@ def main() -> None:
         input_mode=args.input_mode,
         seed=args.seed,
         zero_shot_eval=args.zero_shot_eval,
+        num_workers=args.num_workers,
+        resume_checkpoint=args.resume_checkpoint,
+        max_runtime_sec=args.max_runtime_sec,
     )
 
 

@@ -22,22 +22,35 @@ from generalist.common import (
     build_decision_messages,
     format_tier3_state,
     frames_to_pil_rgb,
+    mode_includes_player_velocity,
+    mode_uses_pixels,
+    mode_uses_state,
 )
 from generalist.model import SinglePassQwenDecisionModel, sync_device
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def summarize_group(rows: list[dict], max_frames: int) -> dict:
+def summarize_group(rows: list[dict], max_frames: int | None) -> dict:
     if not rows:
         return {"games": 0}
     values = sorted(int(r["alive_frames"]) for r in rows)
     n = len(values)
     q1 = values[math.ceil(0.25 * n) - 1]
     causes = dict(sorted(Counter(r["death_cause"] for r in rows if r.get("death_cause")).items()))
-    capped = sum(1 for r in rows if not r["dead"] or int(r["alive_frames"]) >= max_frames)
+    capped = (
+        0
+        if max_frames is None
+        else sum(1 for r in rows if not r["dead"] or int(r["alive_frames"]) >= max_frames)
+    )
     ms_values = [r["ms_per_decision"] for r in rows if r.get("ms_per_decision") is not None]
-    return {
+    scores = [float(r["score"]) for r in rows if r.get("score") is not None]
+    sat_frames = [
+        int(r["max_difficulty_frame"])
+        for r in rows
+        if r.get("max_difficulty_frame") is not None
+    ]
+    out = {
         "games": n,
         "mean_frames": float(sum(values) / n),
         "q1_frames": int(q1),
@@ -49,6 +62,15 @@ def summarize_group(rows: list[dict], max_frames: int) -> dict:
         "mean_ms_per_decision": float(sum(ms_values) / len(ms_values)) if ms_values else None,
         "death_causes": causes,
     }
+    if scores:
+        out["mean_score"] = float(sum(scores) / len(scores))
+        out["max_score"] = float(max(scores))
+    if any("max_difficulty_frame" in r for r in rows):
+        out["reached_max_difficulty"] = len(sat_frames)
+        out["median_max_difficulty_frame"] = (
+            float(statistics.median(sat_frames)) if sat_frames else None
+        )
+    return out
 
 
 def _ensure_rust_bins(threads: int) -> tuple[Path, Path]:
@@ -89,63 +111,76 @@ def _run_native_survival(
     physics_model: Path | None,
     seeds: list[int],
     difficulties: list[int],
-    max_frames: int,
+    max_frames: int | None,
     patterns: bool,
     threads: int,
 ) -> list[dict]:
     env = os.environ.copy()
-    env["HNN_SURVIVAL_ROWS"] = "1"
+    env["HNN_SURVIVAL_DETAIL"] = "1"
     env["DODGE_THREADS"] = str(threads)
     contiguous = seeds == list(range(seeds[0], seeds[0] + len(seeds)))
+    frame_arg = 0 if max_frames is None else int(max_frames)
+    diff_arg = ",".join(str(d) for d in difficulties)
 
+    t0 = time.perf_counter()
     rows: list[dict] = []
-    for diff in difficulties:
-        t0 = time.perf_counter()
-        diff_rows: list[dict] = []
-        batches = [(seeds[0], len(seeds))] if contiguous else [(s, 1) for s in seeds]
-        for first_seed, count in batches:
-            cmd = [
-                str(dodge_danger),
-                "--survival",
-                "--policy",
-                policy,
-                "--difficulty",
-                str(diff),
-                "--seed",
-                str(first_seed),
-                "--seeds",
-                str(count),
-                "--frames",
-                str(max_frames),
-            ]
-            if patterns:
-                cmd.append("--patterns")
-            if policy == "hnn":
-                if physics_model is None:
-                    raise ValueError("--physics-model required for --policy hnn")
-                cmd.extend(["--physics-model", str(physics_model)])
-            proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=True)
-            for line in proc.stdout.splitlines():
-                parts = line.split()
-                if len(parts) == 4 and parts[0] == "survival_seed":
-                    diff_rows.append(
-                        {
-                            "difficulty": diff,
-                            "seed": int(parts[1]),
-                            "alive_frames": int(parts[2]),
-                            "dead": parts[3] == "1",
-                            "capped": int(parts[2]) >= max_frames and parts[3] != "1",
-                            "death_cause": None,
-                            "score": None,
-                        }
-                    )
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        total_decisions = max(1, sum(r["alive_frames"] for r in diff_rows))
-        # Multi-threaded wall ms / total decisions across threads (effective wall latency)
-        ms_per_decision = elapsed_ms / total_decisions
-        for r in diff_rows:
-            r["ms_per_decision"] = float(ms_per_decision)
-        rows.extend(diff_rows)
+    batches = [(seeds[0], len(seeds))] if contiguous else [(s, 1) for s in seeds]
+    for first_seed, count in batches:
+        cmd = [
+            str(dodge_danger),
+            "--survival",
+            "--policy",
+            policy,
+            "--difficulties",
+            diff_arg,
+            "--seed",
+            str(first_seed),
+            "--seeds",
+            str(count),
+            "--frames",
+            str(frame_arg),
+        ]
+        if patterns:
+            cmd.append("--patterns")
+        if policy == "hnn":
+            if physics_model is None:
+                raise ValueError("--physics-model required for --policy hnn")
+            cmd.extend(["--physics-model", str(physics_model)])
+        proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=True)
+        for line in proc.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 10 and parts[0] == "survival_detail":
+                diff = int(parts[1])
+                seed = int(parts[2])
+                alive = int(parts[3])
+                dead = parts[4] == "1"
+                score = float(parts[5])
+                cause = None if parts[6] == "none" else parts[6]
+                sat_raw = int(parts[7])
+                sat_frame = None if sat_raw < 0 else sat_raw
+                end_speed = float(parts[8])
+                end_enemy_est = float(parts[9])
+                rows.append(
+                    {
+                        "difficulty": diff,
+                        "seed": seed,
+                        "alive_frames": alive,
+                        "dead": dead,
+                        "capped": (max_frames is not None) and (alive >= max_frames) and (not dead),
+                        "death_cause": cause,
+                        "score": score,
+                        "max_difficulty_frame": sat_frame,
+                        "end_speed": end_speed,
+                        "end_enemy_est": end_enemy_est,
+                    }
+                )
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    total_decisions = max(1, sum(r["alive_frames"] for r in rows))
+    # Multi-threaded wall ms / total decisions across threads (effective amortized wall latency)
+    ms_per_decision = elapsed_ms / total_decisions
+    for r in rows:
+        r["ms_per_decision"] = float(ms_per_decision)
+    rows.sort(key=lambda r: (r["difficulty"], r["seed"]))
     return rows
 
 
@@ -192,7 +227,7 @@ def _run_bridge_gameplay(
     policy: str,
     seeds: list[int],
     difficulties: list[int],
-    max_frames: int,
+    max_frames: int | None,
     patterns: bool,
     powerups: bool,
     frame_stack: int,
@@ -220,9 +255,13 @@ def _run_bridge_gameplay(
             device = torch.device("cpu")
         model.eval()
 
+    uses_pixels = mode_uses_pixels(input_mode)
+    uses_state = mode_uses_state(input_mode)
+    inc_pvel = mode_includes_player_velocity(input_mode)
+
     use_vit_cache = (
         policy != "random"
-        and input_mode in ("pixels", "pixels_state")
+        and uses_pixels
         and model is not None
         and processor is not None
         and device is not None
@@ -243,8 +282,11 @@ def _run_bridge_gameplay(
             np.zeros((frame_stack, FRAME_SIDE, FRAME_SIDE), dtype=np.uint8), upscale=upscale
         )
         dummy_state_text = (
-            format_tier3_state({"d": 1, "spd": 1.0, "p": [64, 64, 0, 0, 3], "e": [], "r": []})
-            if input_mode == "pixels_state"
+            format_tier3_state(
+                {"d": 1, "spd": 1.0, "p": [64, 64, 0, 0, 3], "e": [], "r": []},
+                include_player_velocity=inc_pvel,
+            )
+            if uses_state
             else None
         )
         dummy_prompt = processor.apply_chat_template(
@@ -291,7 +333,7 @@ def _run_bridge_gameplay(
             "decisions": 0,
             "needs_encode": False,
         }
-        if input_mode in ("pixels", "pixels_state"):
+        if uses_pixels:
             f0 = _decode_hex_frame(resp["frame_hex"])
             slot["ring"].append(f0)
             if use_vit_cache:
@@ -325,14 +367,16 @@ def _run_bridge_gameplay(
             t0 = time.perf_counter()
             if policy == "random":
                 actions = [rng.randrange(9) for _ in active]
-            elif input_mode == "state":
+            elif not uses_pixels:
                 assert model is not None and processor is not None and device is not None
                 prompts = [
                     processor.apply_chat_template(
                         build_decision_messages(
                             None,
-                            state_text=format_tier3_state(s["resp"]["state"]),
-                            input_mode="state",
+                            state_text=format_tier3_state(
+                                s["resp"]["state"], include_player_velocity=inc_pvel
+                            ),
+                            input_mode=input_mode,
                         ),
                         tokenize=False,
                         add_generation_prompt=True,
@@ -361,8 +405,8 @@ def _run_bridge_gameplay(
                     idxs = [max(0, len(er) - 1 - k * frame_gap) for k in range(frame_stack - 1, -1, -1)]
                     stacked_embs.extend(er[i] for i in idxs)
                     st_txt = (
-                        format_tier3_state(s["resp"]["state"])
-                        if input_mode == "pixels_state"
+                        format_tier3_state(s["resp"]["state"], include_player_velocity=inc_pvel)
+                        if uses_state
                         else None
                     )
                     raw_prompt = processor.apply_chat_template(
@@ -398,8 +442,8 @@ def _run_bridge_gameplay(
                     stack = np.stack([ring[i] for i in idxs], axis=0)
                     imgs = frames_to_pil_rgb(stack, upscale=upscale)
                     st_txt = (
-                        format_tier3_state(s["resp"]["state"])
-                        if input_mode == "pixels_state"
+                        format_tier3_state(s["resp"]["state"], include_player_velocity=inc_pvel)
+                        if uses_state
                         else None
                     )
                     msgs = build_decision_messages(imgs, state_text=st_txt, input_mode=input_mode)
@@ -421,9 +465,11 @@ def _run_bridge_gameplay(
                 s["decisions"] += 1
                 resp = s["client"].send({"cmd": "step", "action": action, "repeat": 1})
                 s["resp"] = resp
-                finished = bool(resp["dead"]) or int(resp["alive_frames"]) >= max_frames
+                finished = bool(resp["dead"]) or (
+                    max_frames is not None and int(resp["alive_frames"]) >= max_frames
+                )
                 if not finished:
-                    if input_mode in ("pixels", "pixels_state"):
+                    if uses_pixels:
                         s["ring"].append(_decode_hex_frame(resp["frame_hex"]))
                         if use_vit_cache:
                             s["needs_encode"] = True
@@ -434,7 +480,8 @@ def _run_bridge_gameplay(
                         "seed": s["seed"],
                         "alive_frames": int(resp["alive_frames"]),
                         "dead": bool(resp["dead"]),
-                        "capped": (not bool(resp["dead"])) and int(resp["alive_frames"]) >= max_frames,
+                        "capped": (not bool(resp["dead"]))
+                        and (max_frames is not None and int(resp["alive_frames"]) >= max_frames),
                         "death_cause": resp.get("death_cause"),
                         "score": resp.get("score"),
                         "ms_per_decision": s["decision_ms_sum"] / max(s["decisions"], 1),
@@ -502,7 +549,11 @@ def main() -> None:
     seeds = [int(s) for s in splits[split_key]]
     eval_cfg = splits["gameplay_eval"]
     difficulties = [int(d) for d in eval_cfg["difficulties"]]
-    max_frames = int(args.max_frames or eval_cfg["max_frames"])
+    if args.max_frames is not None:
+        max_frames: int | None = None if args.max_frames <= 0 else int(args.max_frames)
+    else:
+        raw_cap = eval_cfg.get("max_frames")
+        max_frames = None if (raw_cap is None or int(raw_cap) <= 0) else int(raw_cap)
     patterns = bool(eval_cfg["patterns"])
     powerups = bool(eval_cfg["powerups"])
     frame_stack = int(eval_cfg.get("frame_stack", 3))
@@ -528,7 +579,7 @@ def main() -> None:
             if args.policy == "qwen_lora" and args.adapter_dir is None:
                 raise ValueError("--adapter-dir is required for --policy qwen_lora")
             dtype = torch.bfloat16 if args.bf16 else None
-            device_map = "auto" if torch.cuda.is_available() else None
+            device_map = None if (torch.cuda.device_count() <= 1) else "auto"
             model, processor = SinglePassQwenDecisionModel.from_pretrained(
                 args.model_id,
                 adapter_dir=args.adapter_dir if args.policy == "qwen_lora" else None,
@@ -577,10 +628,17 @@ def main() -> None:
         "overall": overall,
         "rows": rows,
     }
+    cap_str = "uncapped" if max_frames is None else str(max_frames)
+    sat_str = (
+        f" sat={overall['reached_max_difficulty']}/{overall['games']}"
+        if "reached_max_difficulty" in overall
+        else ""
+    )
     print(
-        f"eval_gameplay ({args.policy}, split={args.split}, n={overall['games']}): "
+        f"eval_gameplay ({args.policy}, split={args.split}, cap={cap_str}, n={overall['games']}): "
         f"mean={overall['mean_frames']:.1f} median={overall['median_frames']:.1f} "
-        f"q1={overall['q1_frames']} min={overall['min_frames']} capped={overall['capped']}/{overall['games']}"
+        f"q1={overall['q1_frames']} min={overall['min_frames']} max={overall['max_frames']} "
+        f"capped={overall['capped']}/{overall['games']}{sat_str}"
     )
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)

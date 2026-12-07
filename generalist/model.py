@@ -10,7 +10,13 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from generalist.common import ACTION_LETTERS, INPUT_MODES, build_decision_messages, frames_to_pil_rgb
+from generalist.common import (
+    ACTION_LETTERS,
+    INPUT_MODES,
+    build_decision_messages,
+    frames_to_pil_rgb,
+    mode_uses_pixels,
+)
 
 DEFAULT_LORA_TARGETS = [
     "q_proj",
@@ -250,6 +256,18 @@ class SinglePassQwenDecisionModel(nn.Module):
         logits = self.forward(**model_inputs)
         return torch.softmax(logits.float(), dim=-1)
 
+    def enable_gradient_checkpointing(self) -> None:
+        """Enable memory-saving gradient checkpointing cleanly for large LoRA backbones."""
+        if hasattr(self.backbone, "gradient_checkpointing_enable"):
+            try:
+                self.backbone.gradient_checkpointing_enable(
+                    gradient_checkpointing_kwargs={"use_reentrant": False}
+                )
+            except TypeError:
+                self.backbone.gradient_checkpointing_enable()
+        if hasattr(self.backbone, "enable_input_require_grads"):
+            self.backbone.enable_input_require_grads()
+
     def save_adapter(self, out_dir: Path, extra_meta: dict[str, Any] | None = None) -> None:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -317,10 +335,11 @@ def collate_decision_batch(
     all_images: list[list[Any]] = []
     labels: list[int] = []
 
+    uses_pixels = mode_uses_pixels(input_mode)
     for item in batch:
         state_text = item.get("state_text")
-        if input_mode == "state":
-            msgs = build_decision_messages(None, state_text=state_text, input_mode="state")
+        if not uses_pixels:
+            msgs = build_decision_messages(None, state_text=state_text, input_mode=input_mode)
         else:
             imgs = frames_to_pil_rgb(item["frames"], upscale=upscale)
             msgs = build_decision_messages(imgs, state_text=state_text, input_mode=input_mode)
@@ -331,7 +350,7 @@ def collate_decision_batch(
         texts.append(prompt_text)
         labels.append(int(item["label"]))
 
-    if input_mode == "state":
+    if not uses_pixels:
         inputs = processor(
             text=texts,
             padding=True,

@@ -129,7 +129,7 @@ def main() -> None:
         if args.mode == "qwen_lora" and args.adapter_dir is None:
             raise ValueError("--adapter-dir is required for --mode qwen_lora")
         dtype = torch.bfloat16 if args.bf16 else None
-        device_map = "auto" if torch.cuda.is_available() else None
+        device_map = None if (torch.cuda.device_count() <= 1) else "auto"
         model, processor = SinglePassQwenDecisionModel.from_pretrained(
             args.model_id,
             adapter_dir=args.adapter_dir if args.mode == "qwen_lora" else None,

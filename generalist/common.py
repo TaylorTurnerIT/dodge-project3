@@ -13,7 +13,19 @@ from torch.utils.data import Dataset
 
 FRAME_SIDE = 128
 FRAME_BYTES = FRAME_SIDE * FRAME_SIDE
-INPUT_MODES = ("pixels", "state", "pixels_state")
+INPUT_MODES = ("pixels", "state", "pixels_state", "state_no_vel", "pixels_state_no_vel")
+
+
+def mode_uses_pixels(input_mode: str) -> bool:
+    return input_mode in ("pixels", "pixels_state", "pixels_state_no_vel")
+
+
+def mode_uses_state(input_mode: str) -> bool:
+    return input_mode != "pixels"
+
+
+def mode_includes_player_velocity(input_mode: str) -> bool:
+    return input_mode not in ("state_no_vel", "pixels_state_no_vel")
 
 PALETTE_RGB = np.array(
     [
@@ -205,6 +217,7 @@ def format_tier3_state(
     *,
     max_enemies: int = 8,
     max_rects: int = 4,
+    include_player_velocity: bool = True,
 ) -> str:
     """Serialize exact Tier 3 engine state into a compact, D4-consistent tabular text block."""
     diff = int(state["d"])
@@ -216,10 +229,17 @@ def format_tier3_state(
     wu = int(round(max(0.0, py - p_half)))
     wd = int(round(max(0.0, 127.0 - (py + p_half))))
 
-    lines = [
-        f"P d={diff} s={spd:.2f} p={int(round(px))},{int(round(py))} "
-        f"v={_fmt1(pvx)},{_fmt1(pvy)} w={wl},{wr},{wu},{wd}"
-    ]
+    if include_player_velocity:
+        p_line = (
+            f"P d={diff} s={spd:.2f} p={int(round(px))},{int(round(py))} "
+            f"v={_fmt1(pvx)},{_fmt1(pvy)} w={wl},{wr},{wu},{wd}"
+        )
+    else:
+        p_line = (
+            f"P d={diff} s={spd:.2f} p={int(round(px))},{int(round(py))} "
+            f"w={wl},{wr},{wu},{wd}"
+        )
+    lines = [p_line]
 
     kind_map = {0: "N", 1: "K", -1: "B"}
     raw_enemies = state.get("e", [])
@@ -353,10 +373,10 @@ def build_decision_messages(
         return [{"role": "user", "content": content}]
     if state_text is None:
         raise ValueError(f"state_text is required for input_mode={input_mode!r}")
-    if input_mode == "state":
+    if not mode_uses_pixels(input_mode):
         text = f"{STATE_PROMPT_PREFIX}{state_text}\n{STATE_ACTION_SUFFIX}"
         return [{"role": "user", "content": [{"type": "text", "text": text}]}]
-    # pixels_state
+    # pixels_state / pixels_state_no_vel
     assert images is not None
     content = [{"type": "image", "image": img} for img in images]
     text = f"{PIXELS_STATE_PROMPT_PREFIX}{state_text}\n{STATE_ACTION_SUFFIX}"
@@ -395,7 +415,7 @@ class FrameStackDataset(Dataset):
         frames_path = self.data_dir / "frames.bin"
         if not samples_path.exists():
             raise FileNotFoundError(f"missing samples.jsonl in {self.data_dir}")
-        need_frames = input_mode in ("pixels", "pixels_state")
+        need_frames = mode_uses_pixels(input_mode)
         if need_frames and not frames_path.exists():
             raise FileNotFoundError(f"missing frames.bin in {self.data_dir}")
 
@@ -406,7 +426,7 @@ class FrameStackDataset(Dataset):
         frames_idx: list[int] = []
         states: list[dict[str, Any] | None] = []
         has_hnn = True
-        need_state = input_mode in ("state", "pixels_state")
+        need_state = mode_uses_state(input_mode)
 
         with samples_path.open() as handle:
             for line in handle:
@@ -468,11 +488,11 @@ class FrameStackDataset(Dataset):
         raw_idx = int(self.indices[item])
         frames = (
             np.array(self._frames[raw_idx], copy=True)
-            if self._frames is not None and self.input_mode in ("pixels", "pixels_state")
+            if self._frames is not None and mode_uses_pixels(self.input_mode)
             else None
         )
         raw_state = self.states[raw_idx]
-        state = raw_state if self.input_mode in ("state", "pixels_state") else None
+        state = raw_state if mode_uses_state(self.input_mode) else None
         label = int(self.actions[raw_idx])
         hnn_label = int(self.hnn_actions[raw_idx]) if self.hnn_actions is not None else -1
 
@@ -496,7 +516,10 @@ class FrameStackDataset(Dataset):
         }
         if state is not None:
             out["state"] = state
-            out["state_text"] = format_tier3_state(state)
+            out["state_text"] = format_tier3_state(
+                state,
+                include_player_velocity=mode_includes_player_velocity(self.input_mode),
+            )
         return out
 
 

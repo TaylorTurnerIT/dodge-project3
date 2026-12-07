@@ -366,3 +366,115 @@ def test_batched_bridge_gameplay_matches_single_stream() -> None:
             assert r1["alive_frames"] == r3["alive_frames"]
             assert r1["dead"] == r3["dead"]
             assert r1["death_cause"] == r3["death_cause"]
+
+
+def test_uncapped_native_and_bridge_gameplay() -> None:
+    from generalist.eval_gameplay import _run_native_survival, summarize_group
+
+    dd_bin = ROOT / "target" / "release" / "dodge-danger"
+    br_bin = ROOT / "target" / "release" / "examples" / "vlm_bridge"
+    assert dd_bin.exists() and br_bin.exists()
+
+    native_rows = _run_native_survival(
+        dd_bin,
+        policy="exact",
+        physics_model=None,
+        seeds=[31001],
+        difficulties=[1, 3],
+        max_frames=300,
+        patterns=True,
+        threads=2,
+    )
+    assert len(native_rows) == 2
+    assert [r["difficulty"] for r in native_rows] == [1, 3]
+    for r in native_rows:
+        assert r["alive_frames"] == 300
+        assert r["capped"] is True
+        assert r["score"] is not None
+        assert r["max_difficulty_frame"] is None
+        assert r["end_speed"] > 0.0
+
+    bridge_rows = _run_bridge_gameplay(
+        br_bin,
+        policy="random",
+        seeds=[31001, 31002],
+        difficulties=[1, 3],
+        max_frames=None,
+        patterns=True,
+        powerups=False,
+        frame_stack=3,
+        frame_gap=2,
+        upscale=1,
+        master_seed=1907,
+        input_mode="pixels",
+        eval_batch_size=1,
+    )
+    assert len(bridge_rows) == 4
+    summary = summarize_group(bridge_rows, max_frames=None)
+    assert summary["capped"] == 0
+    assert summary["deaths"] == 4
+    for r in bridge_rows:
+        assert r["dead"] is True
+        assert r["capped"] is False
+        assert r["death_cause"] is not None
+
+
+def test_velocity_masked_state_modes_and_checkpoint_resume(tmp_path: Path) -> None:
+    sample_state = {
+        "d": 2,
+        "spd": 1.45,
+        "p": [64.0, 64.0, 1.2, -0.8, 3.0],
+        "e": [[70.0, 64.0, -0.5, 0.2, 4.0, 0, 1.45]],
+        "r": [],
+    }
+    full_txt = format_tier3_state(sample_state, include_player_velocity=True)
+    masked_txt = format_tier3_state(sample_state, include_player_velocity=False)
+    assert "v=1.2,-0.8" in full_txt
+    assert "v=" not in masked_txt.splitlines()[0]
+    assert "N,6,0,-0.5,0.2,4,2.0" in masked_txt
+
+    _make_state_dataset(tmp_path / "train", count=12)
+    _make_state_dataset(tmp_path / "val", count=6)
+    processor = _ModeAwareProcessor()
+
+    for mode in ("state_no_vel", "pixels_state_no_vel"):
+        train_ds = FrameStackDataset(tmp_path / "train", augment="d4", input_mode=mode)
+        val_ds = FrameStackDataset(tmp_path / "val", augment="none", input_mode=mode)
+        assert "v=" not in train_ds[0]["state_text"].splitlines()[0]
+
+        backbone = _StubModeBackbone()
+        model = SinglePassQwenDecisionModel(backbone, processor.tokenizer, model_id=f"stub/{mode}")
+        out_dir = tmp_path / f"ckpt_{mode}"
+        s1 = train_lora_loop(
+            model,
+            processor,
+            train_ds,
+            val_ds,
+            out_dir=out_dir,
+            epochs=1,
+            batch_size=3,
+            grad_accum=1,
+            patience=0,
+            upscale=1,
+            input_mode=mode,
+        )
+        assert s1["input_mode"] == mode
+        assert (out_dir / "last_train_state.pt").exists()
+        assert (out_dir / "last_adapter" / "decision_meta.json").exists()
+
+        s2 = train_lora_loop(
+            model,
+            processor,
+            train_ds,
+            val_ds,
+            out_dir=out_dir,
+            epochs=2,
+            batch_size=3,
+            grad_accum=1,
+            patience=0,
+            upscale=1,
+            input_mode=mode,
+            resume_checkpoint=out_dir / "last_train_state.pt",
+        )
+        assert len(s2["history"]) == 2
+        assert [row["epoch"] for row in s2["history"]] == [1, 2]

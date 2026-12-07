@@ -1,0 +1,47 @@
+{
+  "model_id": "Qwen/Qwen3.5-9B",
+  "input_mode": "pixels",
+  "seed": 1907,
+  "trainable_params": 29097984,
+  "total_params": 9438911728,
+  "train_samples": 20829,
+  "val_samples": 7200,
+  "elapsed_sec": 3074.33,
+  "best_epoch": 2,
+  "zero_shot": null,
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.00011944277799850366,
+      "train_loss": 1.5982162513307787,
+      "val_loss": 1.1907801244656244,
+      "val_top1_acc": 0.6830555555555555,
+      "val_macro_f1": 0.25702111854709114
+    },
+    {
+      "epoch": 2,
+      "lr": 4.114891692934903e-05,
+      "train_loss": 1.2456124465025658,
+      "val_loss": 0.9586850793494118,
+      "val_top1_acc": 0.7416666666666667,
+      "val_macro_f1": 0.30834371862802346
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0,
+      "train_loss": 0.9906850697624625,
+      "val_loss": 0.9905296142233743,
+      "val_top1_acc": 0.7080555555555555,
+      "val_macro_f1": 0.308033965747476
+    }
+  ],
+  "hardware": "NVIDIA A100-PCIE-40GB (bf16, flash-linear-attention)",
+  "neutral_keep_ratio": 0.18,
+  "class_weight": "sqrt_inv",
+  "augment": "d4",
+  "data_frac": 1.0,
+  "lr_initial": 0.00015,
+  "effective_batch_size": 32,
+  "lora_r": 16,
+  "lora_alpha": 32
+}

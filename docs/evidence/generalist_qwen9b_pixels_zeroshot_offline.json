@@ -1,0 +1,171 @@
+{
+  "mode": "qwen_zeroshot",
+  "input_mode": "pixels",
+  "split": "test",
+  "data_dir": "generated/vlm_test_state",
+  "trainable_params": 0,
+  "total_params": 9409813744,
+  "mean_ms_per_sample": 50.5450596080886,
+  "samples": 7200,
+  "top1_acc": 0.8669444444444444,
+  "macro_f1": 0.1031923159582734,
+  "macro_f1_all9": 0.1031923159582734,
+  "per_class": {
+    "neutral": {
+      "precision": 0.8669444444444444,
+      "recall": 1.0,
+      "f1": 0.9287308436244606,
+      "support": 6242
+    },
+    "left": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 287
+    },
+    "right": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 209
+    },
+    "up": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 222
+    },
+    "down": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 209
+    },
+    "up_left": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 9
+    },
+    "up_right": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 5
+    },
+    "down_left": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 10
+    },
+    "down_right": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 7
+    }
+  },
+  "confusion_matrix": [
+    [
+      6242,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      287,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      209,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      222,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      209,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      10,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      7,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "hardware": "NVIDIA A100-PCIE-40GB (bf16, flash-linear-attention)"
+}
