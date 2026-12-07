@@ -332,9 +332,12 @@ sbatch -A <account> scripts/eval_compare.sbatch 1907 models/adapters/qwen35_0.8b
 
 All underlying Python and Rust commands were executed verbatim during training and evaluation, while the generic `.sbatch` template wrappers in `scripts/` were not submitted verbatim.
 
-## Manuscript
+## Manuscript and Research Poster
 
-The complete 10-page IEEE Transactions on Artificial Intelligence manuscript is in [`paper/main.tex`](paper/main.tex) and [`paper/main.pdf`](paper/main.pdf) (compiled with `tectonic`).
+- **IEEE TAI Manuscript:** The complete 10-page manuscript is in [`paper/main.tex`](paper/main.tex) and [`paper/main.pdf`](paper/main.pdf) (compiled with `tectonic`).
+- **48×36 in Research Poster:** The print-ready PDF is in [`poster/dodge_poster_48x36.pdf`](poster/dodge_poster_48x36.pdf), with HTML source, game-frame assets, and rebuild scripts documented in [`poster/README.md`](poster/README.md).
+
+![Dodge Research Poster](poster/dodge_poster_preview.png)
 
 ## Attribution, Licensing, and Background
 

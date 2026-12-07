@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dodge Research Poster</title>
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+/* PICO-8 palette used by the original Dodge cartridge */
+:root{
+  --bg:#29ADFF;      /* pico 12, play-field blue */
+  --ink:#1D2B53;     /* pico 1, drop-shadow navy */
+  --white:#FFF1E8;   /* pico 7 */
+  --red:#FF004D;     /* pico 8 */
+  --orange:#FFA300;  /* pico 9 */
+  --yellow:#FFEC27;  /* pico 10 */
+  --green:#00E436;   /* pico 11 */
+  --grey:#C2C3C7;    /* pico 6 */
+  --pink:#FF77A8;    /* pico 14 */
+  --line:#3d4d7a;
+}
+@page{size:48in 36in;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg)}
+body{width:1600px;height:1200px;overflow:hidden;position:relative;color:var(--ink);
+  font-family:'Space Mono',ui-monospace,monospace;font-size:14px;line-height:1.25;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media print{html{zoom:2.88}}
+img.px{image-rendering:pixelated;display:block}
+.sil{font-family:'Silkscreen',monospace}
+/* cream text with the cartridge's 1-pixel navy shadow (print2) */
+.p2{color:var(--white);text-shadow:2px 0 0 var(--ink),-2px 0 0 var(--ink),0 2px 0 var(--ink),0 -2px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink),0 5px 0 var(--ink)}
+h1.p2{text-shadow:3px 0 0 var(--ink),-3px 0 0 var(--ink),0 3px 0 var(--ink),0 -3px 0 var(--ink),3px 3px 0 var(--ink),-3px 3px 0 var(--ink),3px -3px 0 var(--ink),-3px -3px 0 var(--ink),0 6px 0 var(--ink)}
+
+/* ---------- decoration: game objects in the gutters ---------- */
+.deco{position:absolute;inset:0;z-index:0;pointer-events:none}
+.sq{position:absolute;background:var(--white);box-shadow:0 3px 0 var(--ink)}
+.dot{position:absolute;width:3px;height:3px;background:var(--white);box-shadow:0 3px 0 var(--ink)}
+
+/* ---------- header ---------- */
+header{position:absolute;left:26px;top:12px;right:26px;height:202px;z-index:1}
+.logo{position:absolute;left:-6px;top:4px;width:392px;height:196px}
+.titles{position:absolute;left:404px;top:4px;right:0}
+h1{font-family:'Silkscreen',monospace;font-weight:400;font-size:54px;line-height:1.06}
+h1 .vs{color:var(--yellow)}
+.claim{margin-top:6px;font-size:25px;font-weight:700;line-height:1.15}
+.claim em{font-style:normal;background:var(--ink);color:var(--yellow);padding:0 6px}
+.claim em.x{font-size:40px;font-family:'Silkscreen';font-weight:400;padding:0 8px;vertical-align:-3px}
+.byline{margin-top:3px;font-size:15px}
+.ack{position:absolute;right:0;top:4px;width:400px;font-size:13px;line-height:1.2;text-align:right;color:var(--ink)}
+
+/* ---------- panels ---------- */
+.panel{position:absolute;z-index:1;border:4px solid var(--white);box-shadow:0 4px 0 var(--ink);padding:20px 18px 14px}
+.ptitle{position:absolute;top:-21px;left:14px;background:var(--bg);padding:0 10px;
+  font-family:'Silkscreen',monospace;font-size:26px;line-height:1.3;white-space:nowrap}
+.ptitle .n{color:var(--yellow)}
+.sub{font-family:'Silkscreen',monospace;font-size:15px;line-height:1.2;color:var(--ink);margin-bottom:6px}
+.note{font-size:13px;line-height:1.25;color:var(--ink)}
+.navy{background:var(--ink);color:var(--white)}
+
+#p1{left:26px;  top:228px;width:420px;height:532px}
+#p2{left:26px;  top:792px;width:420px;height:328px}
+#p3{left:470px; top:228px;width:630px;height:892px}
+#p4{left:1124px;top:228px;width:450px;height:532px}
+#p5{left:1124px;top:792px;width:450px;height:328px}
+footer{position:absolute;left:26px;right:26px;top:1128px;height:52px;z-index:1;display:grid;grid-template-columns:444px 654px 1fr;align-items:center}
+.qrcell{display:flex;align-items:center;gap:12px}
+.qrcell img{width:50px;height:50px;display:block;flex:none;border:2px solid var(--ink)}
+
+/* ---------- 1. game ---------- */
+.ramp{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.ramp img{width:166px;height:166px;border:3px solid var(--ink);margin:0 auto}
+.ramp figcaption{font-family:'Silkscreen';font-size:13px;margin-top:3px;text-align:center}
+.pieces{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
+.pieces svg{width:46px;height:46px;display:block;margin:0 auto}
+.pieces span{display:block;font-family:'Silkscreen';font-size:13px;line-height:1.1;margin-top:2px}
+.rule{font-family:'Silkscreen';font-size:13px;text-align:center;margin-top:10px;line-height:1.3;white-space:nowrap}
+
+/* ---------- 2. two players ---------- */
+.who{display:inline-block;font-family:'Silkscreen';font-size:15px;line-height:1.1;margin:2px 0 8px;padding:3px 7px}
+.who small{font-size:13px}
+.who.s{background:var(--yellow);color:var(--ink)}
+.who.g{background:var(--ink);color:var(--white);border:3px solid var(--red);padding:0 4px}
+.pipe{display:flex;align-items:center;gap:7px}
+.box{border:3px solid var(--white);box-shadow:0 3px 0 var(--ink);padding:4px 6px;font-size:14px;text-align:center;line-height:1.15;background:var(--bg)}
+.arr{font-size:13px;color:var(--ink)}
+.sline{font-size:16px;margin:0}
+.specrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fan{width:66px;height:66px;border:3px solid var(--ink);flex:none}
+.state{background:var(--ink);color:var(--white);font-size:13px;line-height:1.25;padding:5px 7px;text-align:left}
+.stack{position:relative;width:132px;height:114px;flex:none}
+.stack img{position:absolute;width:94px;height:94px;border:2px solid var(--ink)}
+.letters{display:block;flex:none}
+.letters i{display:block;width:19px;height:19px;font-style:normal;font-family:'Silkscreen';font-size:13px;text-align:center;line-height:19px;background:var(--white);color:var(--ink)}
+.letters i.on{background:var(--red);color:var(--white)}
+.divider{border-top:3px dashed var(--white);margin:12px 0 8px;opacity:.9}
+
+/* ---------- 3. specialist ---------- */
+.hero{position:relative;width:100%;height:390px;overflow:hidden;border:3px solid var(--ink)}
+.hero img{position:absolute;width:580px;height:580px;left:0;top:-152px}
+.herobar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--ink);color:var(--white);
+  padding:7px 10px;font-family:'Silkscreen';font-size:13px;line-height:1.1}
+.herobar span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.herobar .claim3{color:var(--yellow);font-size:14px}
+.sw{display:inline-block;width:20px;height:6px}
+
+/* architecture figure */
+.arch{position:relative;margin-top:4px}
+.archrow{display:flex;align-items:stretch;gap:0}
+.tier{position:relative;border:3px solid;box-shadow:0 3px 0 var(--ink);padding:24px 8px 8px;background:var(--bg);display:flex;flex-direction:column}
+#t3rows{display:flex;flex-direction:column;justify-content:space-around;flex:1}
+.t2 svg{margin-top:auto}
+.chip{position:absolute;top:-3px;left:-3px;font-family:'Silkscreen';font-size:13px;line-height:1;padding:4px 6px;color:var(--ink)}
+.ttitle{font-family:'Silkscreen';font-size:16px;line-height:1.1;color:var(--ink)}
+.tsub{font-size:13px;line-height:1.15;margin-bottom:4px}
+.t3{border-color:var(--white);border-style:dashed;width:124px}
+.t3 .chip{background:var(--white)}
+.t1{border-color:var(--green);flex:1}
+.t1 .chip{background:var(--green)}
+.t2{border-color:var(--pink);width:160px}
+.t2 .chip{background:var(--pink)}
+.flow{width:13px;display:flex;align-items:center;justify-content:center}
+.flow i{display:block;position:relative;width:5px;height:4px;background:var(--ink);margin-right:6px}
+.flow i::after{content:"";position:absolute;right:-8px;top:-5px;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:9px solid var(--ink)}
+.srow{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:13px;line-height:1.1}
+.srow svg{width:22px;height:22px;flex:none}
+.badge{position:absolute;top:3px;right:6px;font-family:'Silkscreen';font-size:14px;color:var(--ink);background:var(--white);padding:2px 5px}
+.pre{display:flex;align-items:center;gap:6px;border:2px solid var(--white);padding:3px 6px;font-size:13px;line-height:1.1;margin-top:4px}
+.pre svg{width:24px;height:24px;flex:none}
+.pre b{font-family:'Silkscreen';font-weight:400;font-size:13px;margin-left:auto}
+.loop{border:3px dashed var(--yellow);margin-top:0;padding:6px 6px 6px;position:relative}
+.loop .lt{font-family:'Silkscreen';font-size:13px;color:var(--ink);margin-bottom:4px}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.m{background:var(--ink);color:var(--white);text-align:center;padding:4px 2px 3px}
+.m svg{width:30px;height:30px;display:block;margin:0 auto}
+.m .mn{font-family:'Silkscreen';font-size:13px;line-height:1.05;margin-top:2px}
+.m .mp{font-family:'Silkscreen';font-size:15px;color:var(--yellow);line-height:1.1}
+.engine{margin-top:26px;border:3px solid var(--ink);background:var(--white);text-align:center;font-family:'Silkscreen';font-size:13px;padding:5px;position:relative}
+.vl{position:absolute;bottom:32px;width:4px;height:26px;background:var(--ink)}
+.vl::after{content:"";position:absolute;left:-5px;border-left:7px solid transparent;border-right:7px solid transparent}
+.vl.up::after{top:-8px;border-bottom:9px solid var(--ink)}
+.vl.dn::after{bottom:-8px;border-top:9px solid var(--ink)}
+.vl.dn{bottom:41px;height:20px}
+.vlab{position:absolute;bottom:36px;font-size:13px;line-height:1}
+.down{width:4px;height:10px;background:var(--ink);margin:2px auto 8px;position:relative}
+.down::after{content:"";position:absolute;left:-5px;bottom:-7px;border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid var(--ink)}
+
+/* ---------- 4. results ---------- */
+.vsrow{display:grid;grid-template-columns:1fr 48px 1fr;align-items:center}
+.side{padding:8px 6px 8px;text-align:center;background:var(--ink);color:var(--white)}
+.side .whoq{font-family:'Silkscreen';font-size:15px;line-height:1.1}
+.side .hn{font-family:'Silkscreen';font-size:56px;line-height:1}
+.side .hn small{font-size:26px}
+.side .hs{font-size:13px;margin-top:3px;line-height:1.2}
+.spec .hn{color:var(--yellow)} .gen .hn{color:var(--pink)}
+.vsbadge{font-family:'Silkscreen';font-size:24px;text-align:center}
+.mult{font-family:'Silkscreen';font-size:24px;text-align:center;margin:8px 0 4px;background:var(--ink);color:var(--yellow);padding:3px 0}
+.caveat{font-size:13px;text-align:center;margin:7px 0 8px;line-height:1.2}
+.chartbox{background:var(--ink);padding:9px 10px 6px}
+.chartbox h3{font-weight:400;color:var(--white);margin-bottom:6px}
+.chartbox .big{display:block;font-family:'Silkscreen';font-size:24px;line-height:1;color:var(--yellow)}
+.chartbox .big b{font-weight:400;font-size:40px}
+.chartbox .h3s{display:block;font-size:13px;line-height:1.2;margin-top:2px}
+svg text{font-family:'Space Mono'}
+
+/* ---------- 5. why ---------- */
+.whygrid{display:grid;grid-template-columns:234px 1fr;gap:10px}
+.echo{display:flex;flex-direction:column;gap:8px}
+.echo>div{display:grid;grid-template-columns:60px 1fr;gap:10px;align-items:center}
+.echo svg{width:60px;height:60px;display:block;border:2px solid var(--ink)}
+.echo .in{font-family:'Silkscreen';font-size:13px;margin-top:2px}
+.echo .out{font-family:'Silkscreen';font-size:13px;display:inline-block;margin-top:2px;padding:1px 4px;background:var(--ink);color:var(--white)}
+.still{margin-top:10px}
+.still img{width:64px;height:64px;border:2px solid var(--ink);float:left;margin:2px 8px 0 0}
+
+/* ---------- footer ---------- */
+.take{display:flex;gap:12px;align-items:center;font-size:16px;font-weight:700;line-height:1.2}
+.take b{font-family:'Silkscreen';font-weight:400;font-size:30px;color:var(--yellow);text-shadow:0 3px 0 var(--ink)}
+.credits{font-size:13px;line-height:1.25}
+.fi{display:block;width:34px;height:34px;flex:none}
+.fi svg{width:34px;height:34px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="160%">
+      <feFlood flood-color="#1D2B53" result="f"/>
+      <feComposite in="f" in2="SourceAlpha" operator="in" result="s"/>
+      <feOffset in="s" dy="1" result="o"/>
+      <feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+</svg>
+
+<div class="deco" id="deco"></div>
+
+<header>
+  <img class="px logo" src="assets/logo.png" alt="Dodge">
+  <div class="titles">
+    <h1 class="p2"><span class="vs">TINY WORLD MODEL</span> VS<br>GIANT VISION-LANGUAGE MODEL</h1>
+    <div class="claim"><em>12,498-parameter</em> planner outlives a 0.8B-parameter VLM <em class="x">280×</em></div>
+    <div class="byline"><b>Taylor Turner</b> · <b>Lucas Starkey</b></div>
+    <div class="ack">This work is partially supported by the NSF Research Traineeship (NRT) grant # 2346001 at Tennessee Tech University.</div>
+  </div>
+</header>
+
+<!-- 1. THE GAME -->
+<section class="panel" id="p1">
+  <div class="ptitle p2"><span class="n">1</span> THE GAME</div>
+  <div class="ramp">
+    <figure><img class="px" src="assets/ramp_250.png" alt=""><figcaption>4 SEC</figcaption></figure>
+    <figure><img class="px" src="assets/ramp_5500.png" alt=""><figcaption>1.5 MIN</figcaption></figure>
+    <figure><img class="px" src="assets/ramp_11750.png" alt=""><figcaption>3.3 MIN</figcaption></figure>
+    <figure><img class="px" src="assets/ramp_18000.png" alt=""><figcaption>5 MIN</figcaption></figure>
+  </div>
+  <div class="pieces" id="pieces"></div>
+  <div class="rule">60 FPS · 1 TOUCH = GAME OVER · SPEEDS UP</div>
+</section>
+
+<!-- 2. TWO PLAYERS -->
+<section class="panel" id="p2">
+  <div class="ptitle p2"><span class="n">2</span> TWO PLAYERS</div>
+  <div class="specrow"><div><div class="who s">SPECIALIST <small>· 12,498 PARAMETERS</small></div>
+  <div class="note sline">exact state, 9 imagined futures</div></div><img class="px fan" src="assets/fan_thumb.png" alt=""></div>
+  <div class="divider"></div>
+  <div class="who g">GENERALIST <small>· QWEN3.5 0.8B / 9B</small></div>
+  <div class="pipe">
+    <div class="stack">
+      <img class="px" src="assets/stack_246.png" style="left:0;top:0" alt="">
+      <img class="px" src="assets/stack_248.png" style="left:16px;top:8px" alt="">
+      <img class="px" src="assets/stack_250.png" style="left:32px;top:16px" alt="">
+    </div><div class="arr">▶</div>
+    <div class="box" style="font-size:16px">sees 3<br>frames</div><div class="arr">▶</div>
+    <svg class="letters" id="movegrid" width="96" height="96" viewBox="0 0 63 63"></svg>
+  </div>
+  <div class="note" style="margin-top:16px">No imagined futures. LoRA copies an <span style="white-space:nowrap">exact-engine</span> teacher.</div>
+</section>
+
+<!-- 3. HOW THE SPECIALIST PLAYS -->
+<section class="panel" id="p3">
+  <div class="ptitle p2"><span class="n">3</span> HOW THE SPECIALIST PLAYS</div>
+  <div class="sub">A · 9 IMAGINED FUTURES, 36 FRAMES EACH</div>
+  <div class="hero">
+    <img class="px" src="assets/hero_imagined.png" alt="Real frame with nine imagined 36-frame player paths">
+  </div>
+  <div class="herobar">
+    <span><i class="sw" style="background:var(--yellow)"></i>CHOSEN</span>
+    <span><svg width="14" height="14" viewBox="0 0 7 7" shape-rendering="crispEdges"><path d="M0 0h2v1h1v1h1V1h1V0h2v2H6v1H5v1h1v1h1v2H5V6H4V5H3v1H2v1H0V5h1V4h1V3H1V2H0z" fill="#FF004D"/></svg>HIT</span>
+    <span><i class="sw" style="width:12px;height:12px;border:2px solid var(--grey)"></i>ENEMY PATH</span>
+    <span class="claim3">8 OF 9 HIT · TAKE THE 9TH</span>
+  </div>
+
+  <div class="sub" style="margin-top:14px">B · THE WORLD MODEL</div>
+  <div class="arch">
+    <div class="archrow">
+      <div class="tier t3">
+        <div class="chip">TIER 3</div>
+        <div class="ttitle">EXACT<br>STATE</div>
+        <div id="t3rows"></div>
+      </div>
+      <div class="flow"><i></i></div>
+      <div class="tier t1">
+        <div class="chip">TIER 1</div>
+        <div class="badge">12,498</div>
+        <div class="ttitle">WORLD MODEL</div>
+        <div class="pre" id="pre"></div>
+        <div class="down"></div>
+        <div class="loop">
+          <div class="lt">REPEAT 36 FRAMES × 9 MOVES</div>
+          <div class="mgrid" id="mgrid"></div>
+        </div>
+      </div>
+      <div class="flow"><i></i></div>
+      <div class="tier t2">
+        <div class="chip">TIER 2</div>
+        <div class="ttitle">SCORE</div>
+        <div class="tsub">hits, clearance, spawn risk</div>
+        <svg id="costs" width="136" height="178" viewBox="0 0 144 178"></svg>
+        <div class="ttitle" style="font-size:13px;margin-top:6px;margin-bottom:auto">LOWEST<br>COST WINS</div>
+      </div>
+    </div>
+    <div class="vl up" style="left:59px"></div><div class="vlab" style="left:70px">next state</div>
+    <div class="vl dn" style="right:68px"></div><div class="vlab" style="right:80px">move</div>
+    <div class="engine">GAME ENGINE · EVERY FRAME</div>
+  </div>
+</section>
+
+<!-- 4. RESULTS -->
+<section class="panel" id="p4">
+  <div class="ptitle p2"><span class="n">4</span> WHO SURVIVES?</div>
+  <div class="vsrow">
+    <div class="side spec">
+      <div class="whoq">SPECIALIST</div>
+      <div class="hn">20<small> MIN</small></div>
+          </div>
+    <div class="vsbadge p2">VS</div>
+    <div class="side gen">
+      <div class="whoq">QWEN 0.8B LORA</div>
+      <div class="hn">4<small> SEC</small></div>
+          </div>
+  </div>
+  <div class="caveat">exact state, 1 CPU thread vs. 3 frames, GPU</div>
+  <div class="chartbox">
+    <h3><span class="big"><b>280×</b> LONGER</span><span class="h3s">mean, 48 test games, log scale</span></h3>
+    <svg id="surv" width="386" height="148" viewBox="0 0 386 148"></svg>
+  </div>
+  <div class="chartbox" style="margin-top:8px">
+    <h3><span class="big"><b>403×</b> FASTER</span><span class="h3s">per move · 1 cell = 1 frame</span></h3>
+    <svg id="lat" width="386" height="54" viewBox="0 0 386 54"></svg>
+  </div>
+</section>
+
+<!-- 5. WHY -->
+<section class="panel" id="p5">
+  <div class="ptitle p2"><span class="n">5</span> HOW QWEN FAILS</div>
+  <div class="whygrid">
+    <div>
+      <div class="sub">COPY VS. SURVIVAL</div>
+      <svg id="scatter" width="234" height="258" viewBox="0 0 234 258"></svg>
+    </div>
+    <div>
+      <div class="sub">STATE AS TEXT: ECHOES VELOCITY</div>
+      <div class="echo" id="echo"></div>
+      <div class="note" style="margin-top:8px;font-size:13px">0.8B, one-frame probe</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="take"><i class="fi" id="fi1"></i><span>A 12,498-parameter planner<br>outlived 0.8B–9B VLMs.</span></div>
+  <div class="take"><i class="fi" id="fi2"></i><span>Teacher match did not reliably<br>predict survival.</span></div>
+  <div class="qrcell"><img src="assets/qr_repo.svg" alt="QR code: project repository"><div class="credits"><i>Dodge</i> by Artridge, recreated<br>(CC BY-NC-SA 4.0). Qwen3.5: Apache 2.0.</div></div>
+</footer>
+
+<script>
+const C={bg:'#29ADFF',ink:'#1D2B53',w:'#FFF1E8',r:'#FF004D',o:'#FFA300',y:'#FFEC27',g:'#00E436',grey:'#C2C3C7',line:'#3d4d7a'};
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e;}
+
+/* ---------- pixel icons on a 16x16 grid ---------- */
+function icon(draw){return `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><g filter="url(#sh)">${draw}</g></svg>`;}
+const R=(x,y,w,h,c=C.w)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+const circ=(cx,cy,r,c=C.w)=>{let s='';for(let y=-r;y<=r;y++){const hw=Math.floor(Math.sqrt(r*r-y*y)+0.35);s+=R(cx-hw,cy+y,2*hw+1,1,c);}return s;};
+const dots=(pts,c=C.w)=>pts.map(([x,y])=>R(x,y,1,1,c)).join('');
+const outline=(x,y,w,h,dash)=>{let s='';for(let i=0;i<w;i++){if(!dash||i%2==0){s+=R(x+i,y,1,1)+R(x+i,y+h-1,1,1);}}for(let j=0;j<h;j++){if(!dash||j%2==0){s+=R(x,y+j,1,1)+R(x+w-1,y+j,1,1);}}return s;};
+const trail=dots([[2,13],[3,12],[4,12],[5,11],[6,10]],C.y)+dots([[3,13],[5,12],[6,11],[7,10],[7,9]],C.o)+dots([[7,11],[8,9],[8,8],[9,8]],C.r);
+const ICON={
+ player: circ(8,8,3),
+ enemy: R(5,5,6,6),
+ kamikaze: trail+circ(11,5,3),
+ pattern: outline(1,1,8,8,true)+R(7,7,8,8),
+ speed: dots([[2,6],[3,6],[4,6],[1,9],[2,9],[3,9],[4,9],[5,9],[2,12],[3,12],[4,12]])+R(8,5,6,6),
+ pull: circ(12,12,2)+R(1,1,4,4)+dots([[6,5],[8,6],[9,8],[10,9]]),
+ rebound: R(14,0,2,16)+R(2,11,4,4)+dots([[6,10],[8,8],[10,6],[12,4],[10,3],[8,2],[6,1]]),
+ pair: R(2,6,6,6)+R(7,4,6,6)+dots([[7,2],[10,1],[13,3],[4,3]],C.y)+dots([[6,3],[12,1]],C.o),
+ blast: circ(8,8,5)+dots([[1,2],[14,3],[2,14],[13,14],[8,0],[0,8],[15,9]]),
+ kclock: trail+circ(11,5,3),
+ me: circ(8,8,2)+dots([[8,1],[8,2],[8,14],[8,13],[1,8],[2,8],[14,8],[13,8],[3,3],[12,3],[3,12],[12,12]],C.y),
+};
+document.getElementById('fi1').innerHTML=icon(ICON.player);document.getElementById('fi2').innerHTML=icon(ICON.kamikaze);
+document.getElementById('pieces').innerHTML=[
+ ['player','YOU'],['enemy','HOMING<br>ENEMY'],['kamikaze','KAMIKAZE<br>BLASTS'],['pattern','HAZARD<br>PATTERN']]
+ .map(([k,l])=>`<div>${icon(ICON[k])}<span>${l}</span></div>`).join('');
+
+/* architecture: tier 3 rows, tier 1 modules, tier 2 costs */
+document.getElementById('t3rows').innerHTML=[['player','player'],['enemy','enemies'],['pattern','patterns'],['speed','speed, level']]
+ .map(([k,l])=>`<div class="srow">${icon(ICON[k])}<span>${l}</span></div>`).join('');
+document.getElementById('pre').innerHTML=`${icon(ICON.pattern)}<span>rectangles,<br>shared by all 9</span><b>1,767</b>`;
+document.getElementById('mgrid').innerHTML=[
+ ['me','PLAYER',38],['pull','ENEMY PULL',4738],['kclock','KAMIKAZE',385],
+ ['rebound','REBOUND',3411],['pair','CRASHES',1441],['blast','BLAST',718]]
+ .map(([k,l,p])=>`<div class="m">${icon(ICON[k])}<div class="mn">${l}</div><div class="mp">${p.toLocaleString('en-US')}</div></div>`).join('');
+
+/* panel 2: the VLM answers with 1 of 9 moves (left shown) */
+(function(){
+ const s=document.getElementById('movegrid');
+ [[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1]].forEach(([dx,dy],i)=>{
+  const x=(i%3)*22,y=Math.floor(i/3)*22,on=i===3,cx=x+9.5,cy=y+9.5,col=on?C.w:C.ink;
+  el('rect',{x,y,width:19,height:19,fill:on?C.r:C.w},s);
+  if(!dx&&!dy){el('rect',{x:cx-2.5,y:cy-2.5,width:5,height:5,fill:col},s);return;}
+  const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n,L=5.5,tx=cx+ux*L,ty=cy+uy*L;
+  el('path',{d:`M${cx-ux*L},${cy-uy*L}L${tx},${ty}M${tx-ux*4.5-uy*4},${ty-uy*4.5+ux*4}L${tx},${ty}L${tx-ux*4.5+uy*4},${ty-uy*4.5-ux*4}`,stroke:col,'stroke-width':2.5,fill:'none','stroke-linecap':'square'},s);});
+})();
+/* tier 2: real rollout costs of the frame in 3A (Action order: none, L, R, U, D, UL, UR, DL, DR) */
+(function(){
+ const s=document.getElementById('costs');
+ const costs=[4416.0,4588.3,4790.1,4422.0,4237.9,38.5,4790.5,4589.6,3857.8];
+ const dirs=[[0,0],[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+ const bw=12,pitch=16,base=156,maxh=140,mx=5000;
+ costs.forEach((c,i)=>{const h=Math.max(2.5,c/mx*maxh),x=1+i*pitch, ch=i===5;
+  el('rect',{x,y:base-h,width:bw,height:h,fill:ch?C.y:C.r},s);
+  if(ch) el('text',{x:x+bw/2,y:base-8,'font-size':13,'text-anchor':'middle',fill:C.y,stroke:C.ink,'stroke-width':3,'paint-order':'stroke','font-weight':700},s,'▼');
+  const cx=x+bw/2,cy=169,[dx,dy]=dirs[i],col=ch?C.y:C.ink;
+  if(!dx&&!dy){el('rect',{x:cx-2.5,y:cy-2.5,width:5,height:5,fill:col,stroke:ch?C.ink:'none'},s);return;}
+  const n=Math.hypot(dx,dy),ux=dx/n,uy=dy/n,L=dy?5.5:4.4,tx=cx+ux*L,ty=cy+uy*L;
+  const d=`M${cx-ux*L},${cy-uy*L}L${tx},${ty}M${tx-ux*4.5-uy*4},${ty-uy*4.5+ux*4}L${tx},${ty}L${tx-ux*4.5+uy*4},${ty-uy*4.5-ux*4}`;
+  if(ch) el('path',{d,stroke:C.ink,'stroke-width':5,fill:'none','stroke-linecap':'square'},s);
+  el('path',{d,stroke:col,'stroke-width':2.5,fill:'none','stroke-linecap':'square'},s);});
+ el('line',{x1:0,x2:144,y1:base+0.5,y2:base+0.5,stroke:C.ink,'stroke-width':1.5},s);
+})();
+
+/* ---------- survival chart: name column, log bars of pixel blocks, time at right ---------- */
+(function(){
+ const s=document.getElementById('surv');
+ const rows=[
+  ['Exact engine',157468.1,C.grey,'44 min'],
+  ['Specialist',72496.5,C.y,'20 min'],
+  ['Qwen 0.8B LoRA',258.8,C.r,'4 s'],
+  ['Random',252.8,C.grey,'4 s'],
+  ['Qwen 9B LoRA',200.0,C.r,'3 s'],
+  ['Qwen 0.8B 0-shot',183.2,C.r,'3 s'],
+ ];
+ const x0=150,x1=334,lo=2,hi=6;
+ const X=v=>x0+(Math.log10(v)-lo)/(hi-lo)*(x1-x0);
+ [100,1e3,1e4,1e5,1e6].forEach((v,i)=>{el('line',{x1:X(v),x2:X(v),y1:0,y2:129,stroke:C.line,'stroke-width':1},s);
+   el('text',{x:X(v),y:144,fill:C.grey,'font-size':13,'text-anchor':'middle'},s,['100','1K','10K','100K','1M'][i]);});
+ el('text',{x:0,y:144,fill:C.grey,'font-size':13},s,'frames');
+ rows.forEach(([name,v,c,t],i)=>{
+   const y=2+i*21, w=X(v)-x0, blk=6, gap=2;
+   el('text',{x:0,y:y+12,fill:C.w,'font-size':13},s,name);
+   for(let bx=0;w-bx>=2;bx+=blk+gap) el('rect',{x:x0+bx,y:y+2,width:Math.min(blk,w-bx),height:12,fill:c},s); // last block clipped so the log length stays exact
+   el('text',{x:384,y:y+12,fill:C.w,'font-size':13,'font-weight':700,'text-anchor':'end'},s,t);
+ });
+})();
+
+/* ---------- latency strip: label column + frame cells ---------- */
+(function(){
+ const s=document.getElementById('lat');
+ const cx=152, cw=20, gap=3, n=10;
+ const px=ms=>ms/16.667*(cw+gap);
+ [[0.379,'Specialist 0.38 ms',C.y],[152.8,'0.8B LoRA 153 ms',C.r]].forEach(([ms,name,c],i)=>{
+   const y=3+i*27;
+   el('text',{x:0,y:y+14,fill:C.w,'font-size':13,'font-weight':700},s,name);
+   for(let k=0;k<n;k++) el('rect',{x:cx+k*(cw+gap),y:y,width:cw,height:20,fill:'none',stroke:C.line,'stroke-width':1.5},s);
+   el('rect',{x:cx+1,y:y+4,width:Math.max(px(ms),2.5),height:12,fill:c},s);
+ });
+})();
+
+/* ---------- scatter: agreement vs survival (generalist policies) ---------- */
+(function(){
+ const s=document.getElementById('scatter');
+ const L=56,Rr=226,T=10,B=200;
+ const X=v=>L+v/0.4*(Rr-L), Y=v=>B-(v-170)/(270-170)*(B-T);
+ el('rect',{x:0,y:0,width:234,height:258,fill:C.ink},s);
+ [0,0.2,0.4].forEach(v=>{el('text',{x:X(v),y:B+30,fill:C.grey,'font-size':13,'text-anchor':v==0?'start':v==0.4?'end':'middle'},s,v.toFixed(1));});
+ [0,0.1,0.2,0.3,0.4].forEach(v=>el('line',{x1:X(v),x2:X(v),y1:T,y2:B,stroke:C.line},s));
+ [180,220,260].forEach(v=>{el('text',{x:L-5,y:Y(v)+4,fill:C.grey,'font-size':13,'text-anchor':'end'},s,v);});
+ [180,200,220,240,260].forEach(v=>el('line',{x1:L,x2:Rr,y1:Y(v),y2:Y(v),stroke:C.line},s));
+ el('text',{x:(L+Rr)/2,y:250,fill:C.w,'font-size':13,'text-anchor':'middle'},s,'teacher match (F1) →');
+ el('text',{x:15,y:(T+B)/2,fill:C.w,'font-size':13,'text-anchor':'middle',transform:`rotate(-90 15 ${(T+B)/2})`},s,'frames survived →');
+ el('line',{x1:L,x2:Rr,y1:Y(252.8),y2:Y(252.8),stroke:C.grey,'stroke-dasharray':'4 3','stroke-width':1.5},s);
+ el('text',{x:L+4,y:Y(252.8)+14,fill:C.grey,'font-size':13,stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'random (253)');
+ // [F1, survival, horizontal dodge px]: the two zero-shot pixel policies overlap, so they are nudged apart
+ const pts=[[0.1032,183.2,-6],[0.1041,183.2,6],[0.2756,258.8,0],[0.1686,183.2,0],[0.3107,183.2,0],[0.3354,183.2,0],[0.3325,200.0,0]];
+ pts.forEach(([f,v,dx])=>el('circle',{cx:X(f)+dx,cy:Y(v),r:5.5,fill:C.r,stroke:C.ink,'stroke-width':2},s));
+ el('text',{x:X(0.2756)-9,y:Y(258.8)-6,fill:C.w,'font-size':13,'text-anchor':'end',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'0.8B LoRA');
+ el('text',{x:228,y:Y(200)-11,fill:C.w,'font-size':13,'text-anchor':'end',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'9B LoRA');
+ el('line',{x1:152,x2:X(0.1686)+2,y1:93,y2:Y(183.2)-7,stroke:C.w,'stroke-width':1.5},s);
+ el('text',{x:160,y:88,fill:C.w,'font-size':13,'text-anchor':'middle',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'9B no-vel');
+ const by=Y(183.2)+9;
+ el('path',{d:`M${X(0.1032)-6},${by-4} V${by} H${X(0.3354)} V${by-4}`,stroke:C.w,'stroke-width':1.5,fill:'none'},s);
+ el('text',{x:98,y:Y(183.2)-24,fill:C.w,'font-size':13,'text-anchor':'middle',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'0-shot');
+ el('text',{x:98,y:Y(183.2)-10,fill:C.w,'font-size':13,'text-anchor':'middle',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'pixels');
+ el('text',{x:(X(0.3107)+X(0.3354))/2,y:Y(183.2)-10,fill:C.w,'font-size':13,'text-anchor':'middle',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'state');
+ el('text',{x:(X(0.1032)-6+X(0.3354))/2,y:by+14,fill:C.w,'font-size':13,'text-anchor':'middle',stroke:C.ink,'stroke-width':5,'paint-order':'stroke'},s,'5 likely idle: 183');
+})();
+
+/* ---------- velocity echo: same enemies, only the player's velocity changes ---------- */
+(function(){
+ const cases=[['v = 0','STAY',null],['v > 0','RIGHT','r'],['v < 0','LEFT','l']];
+ const enemies=R(1,1,2,2)+R(13,1,2,2)+R(1,7,2,2)+R(13,7,2,2);
+ // navy velocity arrow under the player, apart from the sprite so it reads at a distance
+ const RA=[[3,12],[4,12],[5,12],[6,12],[7,12],[8,12],[9,12],[10,10],[10,11],[10,12],[10,13],[10,14],[11,11],[11,12],[11,13],[12,12]];
+ const arrow=d=>d==='r'?dots(RA,C.r):d==='l'?dots(RA.map(([x,y])=>[15-x,y]),C.r):'';
+ document.getElementById('echo').innerHTML=cases.map(([inp,out,d])=>
+  `<div>${icon(enemies+circ(8,7,2)+arrow(d))}<div><div class="in">${inp}</div><div class="out" style="color:${d?'#FF77A8':C.w}">${out}</div></div></div>`).join('');
+})();
+
+/* ---------- decoration in gutters only ---------- */
+(function(){
+ const d=document.getElementById('deco');
+ const sq=(x,y,s)=>{const e=document.createElement('div');e.className='sq';Object.assign(e.style,{left:x+'px',top:y+'px',width:s+'px',height:s+'px'});d.appendChild(e);};
+ const dot=(x,y)=>{const e=document.createElement('div');e.className='dot';Object.assign(e.style,{left:x+'px',top:y+'px'});d.appendChild(e);};
+ const comet=(x,y,ang,len)=>{const cols=[C.r,C.o,C.y];
+  for(let i=len;i>0;i--){const e=document.createElement('div');e.className='sq';const t=i/len,sz=Math.max(3,Math.round(10*(1-t)));
+    Object.assign(e.style,{left:(x-Math.cos(ang)*i*6+((i*37)%5-2))+'px',top:(y-Math.sin(ang)*i*6+((i*53)%5-2))+'px',width:sz+'px',height:sz+'px',background:cols[Math.min(2,Math.floor(t*3))],boxShadow:'none'});d.appendChild(e);}
+  const h=document.createElement('div');Object.assign(h.style,{position:'absolute',left:(x-11)+'px',top:(y-11)+'px',width:'24px',height:'24px'});h.innerHTML=icon(circ(8,8,4));h.firstChild.style.cssText='width:24px;height:24px;display:block';d.appendChild(h);};
+ // vertical gutters (x 446-470 and 1100-1124) and the band between rows (y 760-792)
+ [[452,300,8],[455,620,10],[1106,420,10],[1108,700,8],[453,1000,8],[1106,1060,10],[200,772,8],[1300,770,10],[10,500,8],[1580,640,8],[1580,300,10]].forEach(a=>sq(...a));
+ for(let i=0;i<14;i++){dot(456+((i*29)%9),360+i*17);}
+ for(let i=0;i<14;i++){dot(1110+((i*31)%8),480+i*15);}
+ [[60,776],[120,780],[320,775],[400,781],[1160,776],[1220,781],[1420,776],[1500,780]].forEach(a=>dot(...a));
+ comet(1530,150,Math.PI*0.15,9);
+ sq(1460,182,12);sq(1555,96,10);
+})();
+</script>
+<script>if(location.search.includes('audit'))document.fonts.ready.then(()=>{const a=document.createElement('script');a.src='tools/audit.js';document.body.appendChild(a);});</script>
+</body>
+</html>
