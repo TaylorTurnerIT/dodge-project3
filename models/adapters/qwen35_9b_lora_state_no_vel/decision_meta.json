@@ -1,0 +1,35 @@
+{
+  "model_id": "Qwen/Qwen3.5-9B",
+  "action_letters": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I"
+  ],
+  "action_token_ids": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40
+  ],
+  "trainable_params": 29097984,
+  "total_params": 9438911728,
+  "seed": 1907,
+  "best_epoch": 3,
+  "best_val_top1_acc": 0.6876388888888889,
+  "best_val_macro_f1": 0.15057003566998567,
+  "best_val_loss": 1.3959483161237505,
+  "upscale": 2,
+  "frame_stack": 3,
+  "input_mode": "state_no_vel"
+}
