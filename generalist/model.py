@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -27,6 +28,38 @@ DEFAULT_LORA_TARGETS = [
     "up_proj",
     "down_proj",
 ]
+
+LORA_TARGET_PRESETS: dict[str, list[str]] = {
+    "legacy": list(DEFAULT_LORA_TARGETS),
+    "full_llm": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "in_proj_qkv",
+        "in_proj_z",
+        "out_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj",
+    ],
+    "full_multimodal": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "in_proj_qkv",
+        "in_proj_z",
+        "out_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj",
+        "qkv",
+        "proj",
+        "linear_fc1",
+        "linear_fc2",
+    ],
+}
 
 
 def resolve_device() -> torch.device:
@@ -104,23 +137,45 @@ def apply_lora_to_backbone(
     lora_alpha: int = 32,
     lora_dropout: float = 0.05,
     target_modules: list[str] | None = None,
+    lora_preset: str = "legacy",
 ):
     """Wrap backbone with PEFT LoRA, freezing all base weights and enabling LoRA adapters."""
     from peft import LoraConfig, TaskType, get_peft_model
 
-    targets = target_modules or list(DEFAULT_LORA_TARGETS)
-    present_names = {name.split(".")[-1] for name, mod in backbone.named_modules() if isinstance(mod, nn.Linear)}
+    if target_modules is not None:
+        targets = list(target_modules)
+    else:
+        if lora_preset not in LORA_TARGET_PRESETS:
+            raise ValueError(
+                f"lora_preset must be one of {tuple(LORA_TARGET_PRESETS)}, got {lora_preset!r}"
+            )
+        targets = list(LORA_TARGET_PRESETS[lora_preset])
+
+    present_names = {
+        name.split(".")[-1]
+        for name, mod in backbone.named_modules()
+        if isinstance(mod, nn.Linear)
+    }
     matched = [name for name in targets if name in present_names]
     if not matched:
         matched = sorted(
             name for name in present_names if name not in {"lm_head", "embed_tokens"}
         )
 
+    # Exclude non-Linear layers (for example ViT Conv3d `patch_embed.proj`) that share a target leaf name.
+    matched_set = set(matched)
+    non_linear_exclude = [
+        name
+        for name, mod in backbone.named_modules()
+        if name.split(".")[-1] in matched_set and not isinstance(mod, nn.Linear)
+    ]
+
     config = LoraConfig(
         r=r,
         lora_alpha=lora_alpha,
         lora_dropout=lora_dropout,
         target_modules=matched,
+        exclude_modules=non_linear_exclude or None,
         bias="none",
         task_type=TaskType.CAUSAL_LM,
     )
@@ -185,8 +240,8 @@ class SinglePassQwenDecisionModel(nn.Module):
         out = inner.get_image_features(pixel_values=pixel_values, image_grid_thw=image_grid_thw)
         return tuple(out.pooler_output)
 
-    def forward(self, **model_inputs) -> torch.Tensor:
-        """Return `[B, 9]` logits for A..I from the final non-padding token slot."""
+    def forward_features(self, **model_inputs) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Return `([B, 9] action logits, [B, D] final hidden state or None)`."""
         inner = self._inner_multimodal_model()
         head = self.backbone.get_output_embeddings() if hasattr(self.backbone, "get_output_embeddings") else None
 
@@ -212,7 +267,7 @@ class SinglePassQwenDecisionModel(nn.Module):
             final_hidden = last_layer[batch_rows, last_idx]
             proj_weight = head.weight[token_ids]
             proj_bias = head.bias[token_ids] if getattr(head, "bias", None) is not None else None
-            return F.linear(final_hidden, proj_weight, proj_bias)
+            return F.linear(final_hidden, proj_weight, proj_bias), final_hidden
 
         outputs = self.backbone(
             **model_inputs,
@@ -247,9 +302,14 @@ class SinglePassQwenDecisionModel(nn.Module):
             final_hidden = last_layer[batch_rows, last_idx]
             proj_weight = head.weight[token_ids]
             proj_bias = head.bias[token_ids] if getattr(head, "bias", None) is not None else None
-            return F.linear(final_hidden, proj_weight, proj_bias)
+            return F.linear(final_hidden, proj_weight, proj_bias), final_hidden
 
-        return outputs.logits[batch_rows, last_idx][:, token_ids]
+        return outputs.logits[batch_rows, last_idx][:, token_ids], None
+
+    def forward(self, **model_inputs) -> torch.Tensor:
+        """Return `[B, 9]` logits for A..I from the final non-padding token slot."""
+        logits, _ = self.forward_features(**model_inputs)
+        return logits
 
     @torch.no_grad()
     def predict_probs(self, **model_inputs) -> torch.Tensor:
@@ -297,6 +357,7 @@ class SinglePassQwenDecisionModel(nn.Module):
         lora_r: int = 16,
         lora_alpha: int = 32,
         lora_dropout: float = 0.05,
+        lora_preset: str = "legacy",
     ) -> tuple["SinglePassQwenDecisionModel", Any]:
         base, processor = load_base_vlm(model_id, dtype=dtype, device_map=device_map)
         if adapter_dir is not None:
@@ -307,7 +368,11 @@ class SinglePassQwenDecisionModel(nn.Module):
             )
         elif apply_lora:
             backbone = apply_lora_to_backbone(
-                base, r=lora_r, lora_alpha=lora_alpha, lora_dropout=lora_dropout
+                base,
+                r=lora_r,
+                lora_alpha=lora_alpha,
+                lora_dropout=lora_dropout,
+                lora_preset=lora_preset,
             )
         else:
             backbone = base
@@ -320,20 +385,45 @@ class SinglePassQwenDecisionModel(nn.Module):
         return decision_model, processor
 
 
+def compute_decision_loss(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    *,
+    criterion: nn.Module,
+    teacher_costs: torch.Tensor | None = None,
+    cost_kl_weight: float = 0.0,
+    cost_temp: float = 5.0,
+) -> torch.Tensor:
+    """Hard cross-entropy plus optional cost-aware soft-target KL divergence."""
+    ce = criterion(logits, labels)
+    if teacher_costs is None or cost_kl_weight <= 0.0:
+        return ce
+    costs = teacher_costs.to(device=logits.device, dtype=torch.float32)
+    rel = costs - costs.min(dim=-1, keepdim=True).values
+    target_logits = (-rel / max(float(cost_temp), 1e-4)).clamp(min=-80.0, max=0.0)
+    target_probs = torch.softmax(target_logits, dim=-1)
+    log_probs = F.log_softmax(logits.float(), dim=-1)
+    kl = F.kl_div(log_probs, target_probs, reduction="batchmean")
+    return ce + float(cost_kl_weight) * kl
+
+
 def collate_decision_batch(
     batch: list[dict],
     processor: Any,
     *,
     upscale: int = 2,
     input_mode: str = "pixels",
-) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
-    """Convert raw samples into processor tensors and label tensor for pixels, state, or pixels_state."""
+    return_costs: bool = False,
+):
+    """Convert raw samples into processor tensors, labels, and optional exact teacher costs."""
     if input_mode not in INPUT_MODES:
         raise ValueError(f"input_mode must be one of {INPUT_MODES}, got {input_mode!r}")
 
     texts: list[str] = []
     all_images: list[list[Any]] = []
     labels: list[int] = []
+    costs_rows: list[Any] = []
+    all_have_costs = True
 
     uses_pixels = mode_uses_pixels(input_mode)
     for item in batch:
@@ -349,6 +439,11 @@ def collate_decision_batch(
         )
         texts.append(prompt_text)
         labels.append(int(item["label"]))
+        tc = item.get("teacher_costs")
+        if tc is not None:
+            costs_rows.append(tc)
+        else:
+            all_have_costs = False
 
     if not uses_pixels:
         inputs = processor(
@@ -363,4 +458,12 @@ def collate_decision_batch(
             padding=True,
             return_tensors="pt",
         )
-    return dict(inputs), torch.tensor(labels, dtype=torch.long)
+    labels_t = torch.tensor(labels, dtype=torch.long)
+    if return_costs:
+        costs_t = (
+            torch.from_numpy(np.asarray(costs_rows, dtype=np.float32))
+            if (all_have_costs and len(costs_rows) == len(batch) and len(batch) > 0)
+            else None
+        )
+        return dict(inputs), labels_t, costs_t
+    return dict(inputs), labels_t

@@ -20,7 +20,12 @@ from generalist.common import (
     FrameStackDataset,
     compute_classification_metrics,
 )
-from generalist.model import SinglePassQwenDecisionModel, collate_decision_batch
+from generalist.model import (
+    LORA_TARGET_PRESETS,
+    SinglePassQwenDecisionModel,
+    collate_decision_batch,
+    compute_decision_loss,
+)
 
 
 def _check_not_test_leakage(data_dir: Path, splits_path: Path | None) -> None:
@@ -87,6 +92,60 @@ def _plot_training_curves(history: list[dict], best_epoch: int, out_path: Path) 
     plt.close(fig)
 
 
+def _unpack_batch(batch: tuple):
+    if len(batch) == 3:
+        return batch[0], batch[1], batch[2]
+    return batch[0], batch[1], None
+
+
+def _run_live_val(
+    model: SinglePassQwenDecisionModel,
+    processor: Any,
+    *,
+    val_seeds: list[int],
+    difficulties: list[int],
+    max_frames: int,
+    eval_batch_size: int,
+    upscale: int,
+    input_mode: str,
+    frame_stack: int,
+    seed: int,
+    threads: int,
+) -> dict:
+    from generalist.eval_gameplay import (
+        _ensure_rust_bins,
+        _run_bridge_gameplay,
+        summarize_group,
+    )
+
+    _, vlm_bridge = _ensure_rust_bins(threads)
+    rows = _run_bridge_gameplay(
+        vlm_bridge,
+        policy="qwen_lora",
+        seeds=val_seeds,
+        difficulties=difficulties,
+        max_frames=max_frames if max_frames > 0 else None,
+        patterns=True,
+        powerups=False,
+        frame_stack=frame_stack,
+        frame_gap=2,
+        upscale=upscale,
+        master_seed=seed,
+        input_mode=input_mode,
+        eval_batch_size=eval_batch_size,
+        model=model,
+        processor=processor,
+    )
+    summary = summarize_group(rows, max_frames if max_frames > 0 else None)
+    by_diff: dict[str, dict] = {}
+    for d in difficulties:
+        d_rows = [r for r in rows if int(r["difficulty"]) == d]
+        if d_rows:
+            by_diff[f"D{d}"] = summarize_group(d_rows, max_frames if max_frames > 0 else None)
+    summary["by_difficulty"] = by_diff
+    return summary
+
+
 @torch.no_grad()
 def evaluate_decision_model(
     model: SinglePassQwenDecisionModel,
@@ -95,6 +154,8 @@ def evaluate_decision_model(
     device: torch.device,
     *,
     vit_cache: list[tuple[dict[str, torch.Tensor], tuple[torch.Tensor, ...], torch.Tensor]] | None = None,
+    cost_kl_weight: float = 0.0,
+    cost_temp: float = 5.0,
 ) -> tuple[float, dict]:
     model.eval()
     total_loss = 0.0
@@ -111,19 +172,29 @@ def evaluate_decision_model(
 
     if use_cache and vit_cache:
         assert mm_out_cls is not None
-        for text_cpu, embs_cpu, labels in vit_cache:
+        for entry in vit_cache:
+            text_cpu, embs_cpu, labels = entry[0], entry[1], entry[2]
+            costs_cpu = entry[3] if len(entry) > 3 else None
             moved = {k: v.to(device) for k, v in text_cpu.items()}
             embs_dev = tuple(e.to(device) for e in embs_cpu)
             labels_dev = labels.to(device)
             logits = model(**moved, mm_encoder_outputs={"image": mm_out_cls(pooler_output=embs_dev)}).float()
-            loss = criterion(logits, labels_dev)
+            loss = compute_decision_loss(
+                logits,
+                labels_dev,
+                criterion=criterion,
+                teacher_costs=costs_cpu,
+                cost_kl_weight=cost_kl_weight,
+                cost_temp=cost_temp,
+            )
             bs = int(labels.shape[0])
             total_loss += float(loss.item()) * bs
             total_n += bs
             all_true.append(labels.numpy())
             all_pred.append(logits.argmax(dim=-1).cpu().numpy())
     else:
-        for inputs, labels in loader:
+        for batch in loader:
+            inputs, labels, costs = _unpack_batch(batch)
             moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
             labels_dev = labels.to(device)
             if use_cache and vit_cache is not None and mm_out_cls is not None and "pixel_values" in moved:
@@ -134,6 +205,7 @@ def evaluate_decision_model(
                         {k: v.cpu() for k, v in text_only.items() if torch.is_tensor(v)},
                         tuple(e.cpu() for e in embs_dev),
                         labels.clone(),
+                        costs.clone() if costs is not None else None,
                     )
                 )
                 logits = model(
@@ -141,7 +213,14 @@ def evaluate_decision_model(
                 ).float()
             else:
                 logits = model(**moved).float()
-            loss = criterion(logits, labels_dev)
+            loss = compute_decision_loss(
+                logits,
+                labels_dev,
+                criterion=criterion,
+                teacher_costs=costs,
+                cost_kl_weight=cost_kl_weight,
+                cost_temp=cost_temp,
+            )
             bs = int(labels.shape[0])
             total_loss += float(loss.item()) * bs
             total_n += bs
@@ -180,6 +259,14 @@ def train_lora_loop(
     num_workers: int = 0,
     resume_checkpoint: Path | None = None,
     max_runtime_sec: float | None = None,
+    cost_kl_weight: float = 0.0,
+    cost_temp: float = 5.0,
+    lora_preset: str = "legacy",
+    val_live_seeds: list[int] | None = None,
+    val_live_difficulties: list[int] | None = None,
+    val_live_max_frames: int = 1500,
+    val_live_batch_size: int = 16,
+    threads: int = 2,
 ) -> dict:
     random.seed(seed)
     np.random.seed(seed)
@@ -193,8 +280,17 @@ def train_lora_loop(
         except StopIteration:
             device = torch.device("cpu")
 
+    use_costs = cost_kl_weight > 0.0
+    use_live_val = bool(val_live_seeds and val_live_difficulties)
+
     def collate_fn(items: list[dict]):
-        return collate_decision_batch(items, processor, upscale=upscale, input_mode=input_mode)
+        return collate_decision_batch(
+            items,
+            processor,
+            upscale=upscale,
+            input_mode=input_mode,
+            return_costs=use_costs,
+        )
 
     gen = torch.Generator().manual_seed(seed)
     pin = device.type == "cuda"
@@ -216,7 +312,7 @@ def train_lora_loop(
         num_workers=max(0, int(num_workers)),
         pin_memory=pin,
     )
-    val_vit_cache: list[tuple[dict[str, torch.Tensor], tuple[torch.Tensor, ...], torch.Tensor]] = []
+    val_vit_cache: list = []
 
     train_labels = train_ds.actions[train_ds.indices]
     weights = _compute_class_weights(train_labels, class_weight)
@@ -244,7 +340,7 @@ def train_lora_loop(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    best_score = (-1.0, -float("inf"))  # (val_macro_f1, -val_loss)
+    best_score = (-1.0, -1.0, -float("inf")) if use_live_val else (-1.0, -float("inf"))
     best_epoch = 0
     stale = 0
     history: list[dict] = []
@@ -263,13 +359,19 @@ def train_lora_loop(
         zero_shot_summary = ckpt.get("zero_shot")
         print(
             f"resumed training state from {resume_checkpoint} at epoch {start_epoch + 1}/{epochs} "
-            f"(best_epoch={best_epoch}, best_macro_f1={best_score[0]:.4f})",
+            f"(best_epoch={best_epoch}, best_score={best_score})",
             flush=True,
         )
 
     if zero_shot_eval and start_epoch == 0:
         zs_loss, zs_metrics = evaluate_decision_model(
-            model, val_loader, criterion, device, vit_cache=val_vit_cache
+            model,
+            val_loader,
+            criterion,
+            device,
+            vit_cache=val_vit_cache,
+            cost_kl_weight=cost_kl_weight,
+            cost_temp=cost_temp,
         )
         zero_shot_summary = {
             "val_loss": zs_loss,
@@ -289,11 +391,19 @@ def train_lora_loop(
         running_loss = 0.0
         seen = 0
 
-        for step_idx, (inputs, labels) in enumerate(train_loader):
+        for step_idx, batch in enumerate(train_loader):
+            inputs, labels, costs = _unpack_batch(batch)
             moved = {k: v.to(device) if torch.is_tensor(v) else v for k, v in inputs.items()}
             labels_dev = labels.to(device)
             logits = model(**moved).float()
-            loss = criterion(logits, labels_dev)
+            loss = compute_decision_loss(
+                logits,
+                labels_dev,
+                criterion=criterion,
+                teacher_costs=costs,
+                cost_kl_weight=cost_kl_weight,
+                cost_temp=cost_temp,
+            )
             (loss / max(1, grad_accum)).backward()
 
             bs = int(labels.shape[0])
@@ -318,10 +428,34 @@ def train_lora_loop(
         if device.type == "mps" and hasattr(torch, "mps"):
             torch.mps.empty_cache()
         val_loss, val_metrics = evaluate_decision_model(
-            model, val_loader, criterion, device, vit_cache=val_vit_cache
+            model,
+            val_loader,
+            criterion,
+            device,
+            vit_cache=val_vit_cache,
+            cost_kl_weight=cost_kl_weight,
+            cost_temp=cost_temp,
         )
         if device.type == "mps" and hasattr(torch, "mps"):
             torch.mps.empty_cache()
+
+        live_summary = None
+        if use_live_val:
+            assert val_live_seeds is not None and val_live_difficulties is not None
+            live_summary = _run_live_val(
+                model,
+                processor,
+                val_seeds=val_live_seeds,
+                difficulties=val_live_difficulties,
+                max_frames=val_live_max_frames,
+                eval_batch_size=val_live_batch_size,
+                upscale=upscale,
+                input_mode=input_mode,
+                frame_stack=train_ds.frame_stack,
+                seed=seed + epoch + 1,
+                threads=threads,
+            )
+
         current_lr = optimizer.param_groups[0]["lr"]
         row = {
             "epoch": epoch + 1,
@@ -331,32 +465,57 @@ def train_lora_loop(
             "val_top1_acc": float(val_metrics["top1_acc"]),
             "val_macro_f1": float(val_metrics["macro_f1"]),
         }
+        if live_summary is not None:
+            row["val_live_mean_frames"] = float(live_summary["mean_frames"])
+            row["val_live_median_frames"] = float(live_summary["median_frames"])
+            row["val_live_min_frames"] = int(live_summary["min_frames"])
+            row["val_live_max_frames"] = int(live_summary["max_frames"])
+            row["val_live_capped"] = int(live_summary["capped"])
+            row["val_live_by_difficulty"] = live_summary["by_difficulty"]
         history.append(row)
+        live_msg = (
+            f" live_mean={live_summary['mean_frames']:.1f} live_med={live_summary['median_frames']:.1f}"
+            if live_summary is not None
+            else ""
+        )
         print(
             f"epoch {epoch + 1}/{epochs} lr={current_lr:.6f} train_loss={train_loss:.4f} "
             f"val_loss={val_loss:.4f} acc={val_metrics['top1_acc']:.4f} "
-            f"macro_f1={val_metrics['macro_f1']:.4f} ({time.time() - started:.1f}s)",
+            f"macro_f1={val_metrics['macro_f1']:.4f}{live_msg} ({time.time() - started:.1f}s)",
             flush=True,
         )
 
-        score = (float(val_metrics["macro_f1"]), -float(val_loss))
+        if live_summary is not None:
+            score = (
+                float(live_summary["mean_frames"]),
+                float(live_summary["median_frames"]),
+                -float(val_loss),
+            )
+        else:
+            score = (float(val_metrics["macro_f1"]), -float(val_loss))
+
         if score > best_score:
             best_score = score
             best_epoch = epoch + 1
             stale = 0
-            model.save_adapter(
-                out_dir,
-                extra_meta={
-                    "seed": seed,
-                    "best_epoch": best_epoch,
-                    "best_val_top1_acc": float(val_metrics["top1_acc"]),
-                    "best_val_macro_f1": float(val_metrics["macro_f1"]),
-                    "best_val_loss": float(val_loss),
-                    "upscale": upscale,
-                    "frame_stack": train_ds.frame_stack,
-                    "input_mode": input_mode,
-                },
-            )
+            extra_meta = {
+                "seed": seed,
+                "best_epoch": best_epoch,
+                "best_val_top1_acc": float(val_metrics["top1_acc"]),
+                "best_val_macro_f1": float(val_metrics["macro_f1"]),
+                "best_val_loss": float(val_loss),
+                "upscale": upscale,
+                "frame_stack": train_ds.frame_stack,
+                "input_mode": input_mode,
+                "lora_preset": lora_preset,
+                "cost_kl_weight": float(cost_kl_weight),
+                "cost_temp": float(cost_temp),
+                "selection_metric": "val_live_mean_frames" if use_live_val else "val_macro_f1",
+            }
+            if live_summary is not None:
+                extra_meta["best_val_live_mean_frames"] = float(live_summary["mean_frames"])
+                extra_meta["best_val_live_median_frames"] = float(live_summary["median_frames"])
+            model.save_adapter(out_dir, extra_meta=extra_meta)
         else:
             stale += 1
             if patience > 0 and stale >= patience:
@@ -456,19 +615,37 @@ def main() -> None:
     parser.add_argument("--val-batch-size", type=int, default=None)
     parser.add_argument("--grad-accum", type=int, default=8)
     parser.add_argument("--neutral-keep-ratio", type=float, default=1.0)
+    parser.add_argument(
+        "--neutral-to-active-ratio",
+        type=float,
+        default=None,
+        help="Optional cap on neutral samples relative to active samples (e.g. 1.5 keeps 1.5x active).",
+    )
     parser.add_argument("--lr", type=float, default=2e-4)
     parser.add_argument("--weight-decay", type=float, default=0.01)
     parser.add_argument("--warmup-ratio", type=float, default=0.05)
     parser.add_argument("--lora-r", type=int, default=16)
     parser.add_argument("--lora-alpha", type=int, default=32)
     parser.add_argument("--lora-dropout", type=float, default=0.05)
+    parser.add_argument(
+        "--lora-preset",
+        choices=tuple(LORA_TARGET_PRESETS),
+        default="legacy",
+        help="LoRA target preset: legacy (self_attn+mlp), full_llm (+linear_attn), full_multimodal (+ViT).",
+    )
     parser.add_argument("--augment", choices=("none", "d4"), default="d4")
     parser.add_argument("--label-smoothing", type=float, default=0.0)
     parser.add_argument("--class-weight", choices=("none", "sqrt_inv"), default="none")
+    parser.add_argument("--cost-kl-weight", type=float, default=0.0)
+    parser.add_argument("--cost-temp", type=float, default=5.0)
     parser.add_argument("--patience", type=int, default=2)
     parser.add_argument("--data-frac", type=float, default=1.0)
     parser.add_argument("--upscale", type=int, default=2)
     parser.add_argument("--input-mode", choices=INPUT_MODES, default="pixels")
+    parser.add_argument("--val-live-difficulties", default="", help="Comma-separated difficulties (e.g. '3') for live validation checkpoint selection.")
+    parser.add_argument("--val-live-max-frames", type=int, default=1500)
+    parser.add_argument("--val-live-batch-size", type=int, default=16)
+    parser.add_argument("--val-live-max-seeds", type=int, default=None)
     parser.add_argument("--zero-shot-eval", action="store_true")
     parser.add_argument("--bf16", action="store_true")
     parser.add_argument("--fp16", action="store_true")
@@ -496,7 +673,21 @@ def main() -> None:
         augment=args.augment,
         input_mode=args.input_mode,
     )
-    if 0.0 < args.neutral_keep_ratio < 1.0:
+    if args.neutral_to_active_ratio is not None and args.neutral_to_active_ratio > 0.0:
+        rng_sub = np.random.default_rng(args.seed + 7919)
+        acts_sub = train_ds.actions[train_ds.indices]
+        neut_pos = np.flatnonzero(acts_sub == 0)
+        actv_pos = np.flatnonzero(acts_sub != 0)
+        keep_n = min(len(neut_pos), max(1, int(round(len(actv_pos) * args.neutral_to_active_ratio))))
+        kept_neut = rng_sub.choice(neut_pos, size=keep_n, replace=False) if keep_n < len(neut_pos) else neut_pos
+        kept = np.sort(np.concatenate([kept_neut, actv_pos]))
+        train_ds.indices = train_ds.indices[kept]
+        print(
+            f"neutral-to-active cap ({args.neutral_to_active_ratio:.2f}x): "
+            f"neutral {len(neut_pos)} -> {len(kept_neut)}, active {len(actv_pos)}, total={len(train_ds)}",
+            flush=True,
+        )
+    elif 0.0 < args.neutral_keep_ratio < 1.0:
         rng_sub = np.random.default_rng(args.seed + 7919)
         acts_sub = train_ds.actions[train_ds.indices]
         neut_pos = np.flatnonzero(acts_sub == 0)
@@ -518,6 +709,17 @@ def main() -> None:
         input_mode=args.input_mode,
     )
 
+    val_live_difficulties: list[int] | None = None
+    val_live_seeds: list[int] | None = None
+    if args.val_live_difficulties.strip():
+        val_live_difficulties = [
+            int(tok.strip()) for tok in args.val_live_difficulties.split(",") if tok.strip()
+        ]
+        splits = json.loads(args.splits.read_text())
+        val_live_seeds = [int(s) for s in splits["shared_val_seeds"]]
+        if args.val_live_max_seeds is not None:
+            val_live_seeds = val_live_seeds[: max(1, int(args.val_live_max_seeds))]
+
     resume_adapter = args.resume_adapter
     if resume_adapter is None and args.resume_checkpoint is not None:
         candidate = args.resume_checkpoint.parent / "last_adapter"
@@ -534,12 +736,13 @@ def main() -> None:
         lora_r=args.lora_r,
         lora_alpha=args.lora_alpha,
         lora_dropout=args.lora_dropout,
+        lora_preset=args.lora_preset,
     )
     if args.gradient_checkpointing:
         model.enable_gradient_checkpointing()
     trainable, total = model.parameter_counts()
     print(
-        f"loaded {args.model_id} [input_mode={args.input_mode}]: "
+        f"loaded {args.model_id} [input_mode={args.input_mode}, lora_preset={args.lora_preset}]: "
         f"trainable={trainable:,} / total={total:,} ({100.0 * trainable / total:.2f}%)"
     )
 
@@ -566,6 +769,14 @@ def main() -> None:
         num_workers=args.num_workers,
         resume_checkpoint=args.resume_checkpoint,
         max_runtime_sec=args.max_runtime_sec,
+        cost_kl_weight=args.cost_kl_weight,
+        cost_temp=args.cost_temp,
+        lora_preset=args.lora_preset,
+        val_live_seeds=val_live_seeds,
+        val_live_difficulties=val_live_difficulties,
+        val_live_max_frames=args.val_live_max_frames,
+        val_live_batch_size=args.val_live_batch_size,
+        threads=args.threads,
     )
 
 

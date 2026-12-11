@@ -122,6 +122,22 @@ def apply_d4_action(action_idx: int, sym_id: int) -> int:
     return D4_ACTION_MAPS[sym_id][action_idx]
 
 
+def apply_d4_costs(costs: np.ndarray, sym_id: int) -> np.ndarray:
+    """Transform a 9-action cost vector equivariantly under D4 symmetry `sym_id`."""
+    if not (0 <= sym_id < 8):
+        raise ValueError(f"sym_id must be in 0..7, got {sym_id}")
+    arr = np.asarray(costs, dtype=np.float32)
+    if arr.shape != (len(ACTIONS),):
+        raise ValueError(f"costs must have shape ({len(ACTIONS)},), got {arr.shape}")
+    if sym_id == 0:
+        return arr.copy()
+    perm = D4_ACTION_MAPS[sym_id]
+    out = np.empty_like(arr)
+    for orig_a, new_a in enumerate(perm):
+        out[new_a] = arr[orig_a]
+    return out
+
+
 def _d4_point(x: float, y: float, sym_id: int, side: int = FRAME_SIDE) -> tuple[float, float]:
     """Transform a 2D pixel-space coordinate `(x, y)` in `[0, side-1]` under D4 `sym_id`."""
     rot = sym_id // 2
@@ -425,7 +441,9 @@ class FrameStackDataset(Dataset):
         difficulties: list[int] = []
         frames_idx: list[int] = []
         states: list[dict[str, Any] | None] = []
+        costs_list: list[list[float]] = []
         has_hnn = True
+        has_costs = True
         need_state = mode_uses_state(input_mode)
 
         with samples_path.open() as handle:
@@ -441,6 +459,11 @@ class FrameStackDataset(Dataset):
                     hnn_actions.append(int(row["hnn_action"]))
                 else:
                     has_hnn = False
+                tc = row.get("teacher_costs")
+                if tc is not None and len(tc) == len(ACTIONS):
+                    costs_list.append([float(v) for v in tc])
+                else:
+                    has_costs = False
                 st = row.get("state")
                 if need_state and st is None:
                     raise ValueError(
@@ -466,6 +489,9 @@ class FrameStackDataset(Dataset):
 
         self.actions = np.array(actions, dtype=np.int64)
         self.hnn_actions = np.array(hnn_actions, dtype=np.int64) if has_hnn and total > 0 else None
+        self.teacher_costs = (
+            np.array(costs_list, dtype=np.float32) if has_costs and total > 0 else None
+        )
         self.seeds = np.array(seeds, dtype=np.int64)
         self.difficulties = np.array(difficulties, dtype=np.int64)
         self.frame_numbers = np.array(frames_idx, dtype=np.int64)
@@ -495,6 +521,9 @@ class FrameStackDataset(Dataset):
         state = raw_state if mode_uses_state(self.input_mode) else None
         label = int(self.actions[raw_idx])
         hnn_label = int(self.hnn_actions[raw_idx]) if self.hnn_actions is not None else -1
+        costs = (
+            self.teacher_costs[raw_idx].copy() if self.teacher_costs is not None else None
+        )
 
         if self.augment == "d4":
             sym_id = int(self.rng.integers(0, 8))
@@ -505,6 +534,8 @@ class FrameStackDataset(Dataset):
             label = apply_d4_action(label, sym_id)
             if hnn_label >= 0:
                 hnn_label = apply_d4_action(hnn_label, sym_id)
+            if costs is not None:
+                costs = apply_d4_costs(costs, sym_id)
 
         out: dict[str, Any] = {
             "frames": frames,
@@ -514,6 +545,76 @@ class FrameStackDataset(Dataset):
             "difficulty": int(self.difficulties[raw_idx]),
             "frame": int(self.frame_numbers[raw_idx]),
         }
+        if costs is not None:
+            out["teacher_costs"] = costs
+        if state is not None:
+            out["state"] = state
+            out["state_text"] = format_tier3_state(
+                state,
+                include_player_velocity=mode_includes_player_velocity(self.input_mode),
+            )
+        return out
+
+
+class InMemoryDecisionDataset(Dataset):
+    """In-memory frame-stack + optional cost/state dataset for DAgger replay buffers."""
+
+    def __init__(
+        self,
+        frames: list[np.ndarray | None],
+        actions: list[int],
+        *,
+        teacher_costs: list[np.ndarray | None] | None = None,
+        states: list[dict[str, Any] | None] | None = None,
+        input_mode: str = "pixels",
+        augment: str = "d4",
+        seed: int = 1907,
+    ) -> None:
+        if augment not in ("none", "d4"):
+            raise ValueError(f"augment must be 'none' or 'd4', got {augment!r}")
+        if input_mode not in INPUT_MODES:
+            raise ValueError(f"input_mode must be one of {INPUT_MODES}, got {input_mode!r}")
+        self.frames = frames
+        self.actions = np.asarray(actions, dtype=np.int64)
+        self.teacher_costs = teacher_costs
+        self.states = states
+        self.input_mode = input_mode
+        self.augment = augment
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self) -> int:
+        return int(len(self.actions))
+
+    def __getitem__(self, item: int) -> dict[str, Any]:
+        raw_frames = self.frames[item]
+        frames = (
+            np.array(raw_frames, copy=True)
+            if raw_frames is not None and mode_uses_pixels(self.input_mode)
+            else None
+        )
+        raw_state = self.states[item] if self.states is not None else None
+        state = raw_state if mode_uses_state(self.input_mode) else None
+        label = int(self.actions[item])
+        raw_costs = self.teacher_costs[item] if self.teacher_costs is not None else None
+        costs = np.array(raw_costs, dtype=np.float32, copy=True) if raw_costs is not None else None
+
+        if self.augment == "d4":
+            sym_id = int(self.rng.integers(0, 8))
+            if frames is not None:
+                frames = apply_d4_frames(frames, sym_id)
+            if state is not None:
+                state = apply_d4_state(state, sym_id)
+            label = apply_d4_action(label, sym_id)
+            if costs is not None:
+                costs = apply_d4_costs(costs, sym_id)
+
+        out: dict[str, Any] = {
+            "frames": frames,
+            "label": label,
+            "hnn_action": -1,
+        }
+        if costs is not None:
+            out["teacher_costs"] = costs
         if state is not None:
             out["state"] = state
             out["state_text"] = format_tier3_state(

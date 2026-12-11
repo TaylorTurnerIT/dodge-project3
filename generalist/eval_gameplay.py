@@ -522,7 +522,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1907)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--max-frames", type=int, default=None)
-    parser.add_argument("--upscale", type=int, default=2)
+    parser.add_argument("--upscale", type=int, default=None)
     parser.add_argument("--input-mode", choices=INPUT_MODES, default="pixels")
     parser.add_argument("--eval-batch-size", type=int, default=1)
     parser.add_argument("--bf16", action="store_true")
@@ -533,15 +533,26 @@ def main() -> None:
         raise ValueError(
             "Refusing to run held-out shared_test_seeds without --confirm-final-test."
         )
+    saved_upscale: int | None = None
     if args.policy == "qwen_lora" and args.adapter_dir is not None:
         meta_path = args.adapter_dir / "decision_meta.json"
         if meta_path.exists():
-            saved_mode = json.loads(meta_path.read_text()).get("input_mode")
+            meta = json.loads(meta_path.read_text())
+            saved_mode = meta.get("input_mode")
             if saved_mode is not None and saved_mode != args.input_mode:
                 raise ValueError(
                     f"Adapter {args.adapter_dir} was trained with input_mode={saved_mode!r}, "
                     f"not {args.input_mode!r}"
                 )
+            if meta.get("upscale") is not None:
+                saved_upscale = int(meta["upscale"])
+    if args.upscale is None:
+        args.upscale = saved_upscale if saved_upscale is not None else 2
+    elif saved_upscale is not None and args.upscale != saved_upscale:
+        raise ValueError(
+            f"Adapter {args.adapter_dir} was trained with upscale={saved_upscale}, "
+            f"not {args.upscale}"
+        )
 
     torch.set_num_threads(max(1, args.threads))
     splits = json.loads(args.splits.read_text())

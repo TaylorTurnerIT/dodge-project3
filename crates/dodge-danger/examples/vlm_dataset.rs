@@ -152,11 +152,14 @@ struct CliArgs {
     difficulties: Vec<u8>,
     frames_per_game: u32,
     sample_stride: u32,
+    dense_opening_frames: u32,
+    dense_opening_stride: u32,
     frame_gap: usize,
     teacher: PolicyKind,
     physics_model_path: Option<PathBuf>,
     patterns: bool,
     include_state: bool,
+    include_costs: bool,
 }
 
 fn parse_args() -> Result<Option<CliArgs>, String> {
@@ -164,8 +167,10 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
             "usage: vlm_dataset OUTPUT_DIR --seeds S1,S2,... [--difficulties 1,2,3] \
-             [--frames-per-game 2000] [--sample-stride 4] [--frame-gap 2] \
-             [--teacher exact|lookahead|hnn] [--physics-model PATH] [--patterns] [--include-state]"
+             [--frames-per-game 2000] [--sample-stride 4] \
+             [--dense-opening-frames 0] [--dense-opening-stride 2] \
+             [--frame-gap 2] [--teacher exact|lookahead|hnn] [--physics-model PATH] \
+             [--patterns] [--include-state] [--include-costs]"
         );
         return Ok(None);
     }
@@ -178,11 +183,14 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut difficulties = vec![1_u8, 2_u8, 3_u8];
     let mut frames_per_game = 2_000_u32;
     let mut sample_stride = 4_u32;
+    let mut dense_opening_frames = 0_u32;
+    let mut dense_opening_stride = 2_u32;
     let mut frame_gap = 2_usize;
     let mut teacher = PolicyKind::Exact;
     let mut physics_model_path: Option<PathBuf> = None;
     let mut patterns = false;
     let mut include_state = false;
+    let mut include_costs = false;
 
     let mut idx = 2_usize;
     while let Some(flag) = args.get(idx) {
@@ -209,6 +217,18 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 sample_stride = next_val(idx)?
                     .parse()
                     .map_err(|_| "invalid --sample-stride".to_owned())?;
+                idx += 2;
+            }
+            "--dense-opening-frames" => {
+                dense_opening_frames = next_val(idx)?
+                    .parse()
+                    .map_err(|_| "invalid --dense-opening-frames".to_owned())?;
+                idx += 2;
+            }
+            "--dense-opening-stride" => {
+                dense_opening_stride = next_val(idx)?
+                    .parse()
+                    .map_err(|_| "invalid --dense-opening-stride".to_owned())?;
                 idx += 2;
             }
             "--frame-gap" => {
@@ -243,13 +263,20 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 include_state = true;
                 idx += 1;
             }
+            "--include-costs" => {
+                include_costs = true;
+                idx += 1;
+            }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
 
     let seeds = seeds.ok_or_else(|| "--seeds is required".to_owned())?;
-    if frames_per_game == 0 || sample_stride == 0 || frame_gap == 0 {
-        return Err("--frames-per-game, --sample-stride, and --frame-gap must be > 0".to_owned());
+    if frames_per_game == 0 || sample_stride == 0 || dense_opening_stride == 0 || frame_gap == 0 {
+        return Err(
+            "--frames-per-game, --sample-stride, --dense-opening-stride, and --frame-gap must be > 0"
+                .to_owned(),
+        );
     }
     if teacher == PolicyKind::Hnn && physics_model_path.is_none() {
         return Err("--teacher hnn requires --physics-model PATH".to_owned());
@@ -261,11 +288,14 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         difficulties,
         frames_per_game,
         sample_stride,
+        dense_opening_frames,
+        dense_opening_stride,
         frame_gap,
         teacher,
         physics_model_path,
         patterns,
         include_state,
+        include_costs,
     }))
 }
 
@@ -365,7 +395,12 @@ fn run() -> Result<(), String> {
                 }
 
                 let action_idx = action_index_from_name(record.a)?;
-                if frame_num.is_multiple_of(cli.sample_stride) {
+                let active_stride = if frame_num < cli.dense_opening_frames {
+                    cli.dense_opening_stride
+                } else {
+                    cli.sample_stride
+                };
+                if frame_num.is_multiple_of(active_stride) {
                     let hnn_idx = if cli.teacher == PolicyKind::Hnn {
                         Some(action_idx)
                     } else if let Some(model) = &installed_model {
@@ -397,6 +432,11 @@ fn run() -> Result<(), String> {
                     if cli.include_state {
                         line["state"] =
                             hnnplan::tier3_state_json(&game, &hnn_rect_history, difficulty);
+                    }
+                    if cli.include_costs {
+                        if let Some(costs) = &record.costs {
+                            line["teacher_costs"] = json!(costs);
+                        }
                     }
                     serde_json::to_writer(&mut samples_writer, &line)
                         .map_err(|e| format!("encode sample json: {e}"))?;
@@ -467,10 +507,13 @@ fn run() -> Result<(), String> {
         "difficulties": cli.difficulties,
         "frames_per_game": cli.frames_per_game,
         "sample_stride": cli.sample_stride,
+        "dense_opening_frames": cli.dense_opening_frames,
+        "dense_opening_stride": cli.dense_opening_stride,
         "frame_gap": cli.frame_gap,
         "frame_stack": 3,
         "patterns": cli.patterns,
         "include_state": cli.include_state,
+        "include_costs": cli.include_costs,
         "teacher": cli.teacher.name(),
         "physics_model": cli.physics_model_path.as_ref().map(|p| Path::display(p).to_string()),
         "samples": sample_index,

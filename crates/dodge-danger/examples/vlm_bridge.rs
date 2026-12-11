@@ -1,19 +1,24 @@
 //! Stdio JSON-lines interactive simulator for evaluating Python visual policies on dodge-core.
 //!
 //! Commands (one JSON object per line on stdin):
-//!   {"cmd":"reset","seed":31001,"difficulty":2,"patterns":true,"powerups":false}
-//!   {"cmd":"step","action":0,"repeat":1}
+//!   {"cmd":"reset","seed":31001,"difficulty":2,"patterns":true,"powerups":false,"query_exact":false}
+//!   {"cmd":"step","action":0,"repeat":1,"query_exact":false}
+//!   {"cmd":"query_exact","horizon":36}
 //!   {"cmd":"quit"}
 
 use std::io::{self, BufRead, BufWriter, Write};
 
 use dodge_core::{Action, FRAMEBUFFER_SIZE, NativeConfig, NativeGame};
-use dodge_danger::{hnnplan, start_game};
+use dodge_danger::{DangerConfig, choose_exact, hnnplan, start_game};
 use serde::Deserialize;
 use serde_json::json;
 
 const fn default_repeat() -> u32 {
     1
+}
+
+fn default_horizon() -> u32 {
+    DangerConfig::default().horizon
 }
 
 #[derive(Deserialize)]
@@ -26,11 +31,23 @@ enum Command {
         patterns: bool,
         #[serde(default)]
         powerups: bool,
+        #[serde(default)]
+        query_exact: bool,
+        #[serde(default = "default_horizon")]
+        horizon: u32,
     },
     Step {
         action: usize,
         #[serde(default = "default_repeat")]
         repeat: u32,
+        #[serde(default)]
+        query_exact: bool,
+        #[serde(default = "default_horizon")]
+        horizon: u32,
+    },
+    QueryExact {
+        #[serde(default = "default_horizon")]
+        horizon: u32,
     },
     Quit,
 }
@@ -45,19 +62,25 @@ fn render_hex(game: &NativeGame) -> String {
     out
 }
 
+fn action_index(action: Action) -> usize {
+    Action::ALL.iter().position(|&a| a == action).unwrap_or(0)
+}
+
 fn state_json(
     game: &NativeGame,
     frame: u32,
     difficulty: u8,
     prev_rects: &hnnplan::RectSnapshot,
-) -> serde_json::Value {
+    query_exact: bool,
+    horizon: u32,
+) -> Result<serde_json::Value, String> {
     let dead = game.lifecycle().dead;
     let cause = if dead {
         game.death_diagnostic().cause().map(|c| c.as_str())
     } else {
         None
     };
-    json!({
+    let mut obj = json!({
         "ok": true,
         "frame": frame,
         "alive_frames": game.survival_frames(),
@@ -66,7 +89,18 @@ fn state_json(
         "score": game.score().to_double(),
         "frame_hex": render_hex(game),
         "state": hnnplan::tier3_state_json(game, prev_rects, difficulty),
-    })
+    });
+    if query_exact {
+        if dead {
+            obj["teacher_action"] = serde_json::Value::Null;
+            obj["teacher_costs"] = serde_json::Value::Null;
+        } else {
+            let (best_act, costs) = choose_exact(game, horizon)?;
+            obj["teacher_action"] = json!(action_index(best_act));
+            obj["teacher_costs"] = json!(costs);
+        }
+    }
+    Ok(obj)
 }
 
 fn write_response(
@@ -108,6 +142,8 @@ fn run() -> Result<(), String> {
                 difficulty,
                 patterns,
                 powerups,
+                query_exact,
+                horizon,
             } => {
                 if !(1..=3).contains(&difficulty) {
                     write_response(
@@ -125,11 +161,16 @@ fn run() -> Result<(), String> {
                 });
                 start_game(&mut game)?;
                 let prev_rects = hnnplan::RectSnapshot::new();
-                let resp = state_json(&game, 0, difficulty, &prev_rects);
+                let resp = state_json(&game, 0, difficulty, &prev_rects, query_exact, horizon)?;
                 active = Some((game, 0, difficulty, prev_rects));
                 write_response(&mut out, &resp)?;
             }
-            Command::Step { action, repeat } => {
+            Command::Step {
+                action,
+                repeat,
+                query_exact,
+                horizon,
+            } => {
                 let Some((game, frame, difficulty, prev_rects)) = active.as_mut() else {
                     write_response(
                         &mut out,
@@ -163,8 +204,35 @@ fn run() -> Result<(), String> {
                         }
                     }
                 }
-                let resp = state_json(game, *frame, *difficulty, prev_rects);
+                let resp = state_json(game, *frame, *difficulty, prev_rects, query_exact, horizon)?;
                 write_response(&mut out, &resp)?;
+            }
+            Command::QueryExact { horizon } => {
+                let Some((game, frame, _, _)) = active.as_ref() else {
+                    write_response(
+                        &mut out,
+                        &json!({"ok": false, "error": "call reset before query_exact"}),
+                    )?;
+                    continue;
+                };
+                if game.lifecycle().dead {
+                    write_response(
+                        &mut out,
+                        &json!({"ok": true, "frame": *frame, "dead": true, "teacher_action": null, "teacher_costs": null}),
+                    )?;
+                } else {
+                    let (best_act, costs) = choose_exact(game, horizon)?;
+                    write_response(
+                        &mut out,
+                        &json!({
+                            "ok": true,
+                            "frame": *frame,
+                            "dead": false,
+                            "teacher_action": action_index(best_act),
+                            "teacher_costs": costs,
+                        }),
+                    )?;
+                }
             }
             Command::Quit => {
                 write_response(&mut out, &json!({"ok": true, "bye": true}))?;
