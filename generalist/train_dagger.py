@@ -383,7 +383,7 @@ def collect_dagger_round(
 
 
 def _save_buffer(path: Path, buf: dict[str, list], uses_pixels: bool) -> None:
-    tmp = path.with_suffix(".tmp.npz")
+    tmp = path.with_name(path.stem + ".tmp.npz")
     payload: dict[str, Any] = {
         "actions": np.asarray(buf["actions"], dtype=np.int64),
         "costs": (
@@ -394,7 +394,7 @@ def _save_buffer(path: Path, buf: dict[str, list], uses_pixels: bool) -> None:
     }
     if uses_pixels and buf["frames"]:
         payload["frames"] = np.stack(buf["frames"], axis=0).astype(np.uint8)
-    np.savez(tmp, **payload)
+    np.savez_compressed(tmp, **payload)
     tmp.replace(path)
 
 
